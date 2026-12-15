@@ -1,46 +1,63 @@
-# 
 <p align="center">
-<img src="./AirBattery/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="200" height="200" />
-<h1 align="center">AirBattery Plus</h1>
-<h3 align="center">La batterie de tous vos appareils, dans la barre des menus, le Dock et les widgets de votre Mac.<br><a href="./README.md">[English]</a> <a href="./README_zh.md">[中文版本 (app d'origine)]</a></h3>
+  <img src="./AirBattery/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" alt="" width="128" height="128"/>
 </p>
 
-> [!NOTE]
-> **AirBattery Plus est un fork maintenu d'[AirBattery](https://github.com/lihaoyun6/AirBattery), de [lihaoyun6](https://github.com/lihaoyun6).** L'original n'a plus eu de nouvelle version depuis juin 2025. Ce fork corrige des plantages, le garde compatible avec macOS 26 et 27, et reprend des correctifs de la communauté. Il fonctionne à côté de l'app officielle sans partager ses réglages.
+# AirBattery Plus Glass
+
+[English](README.md) · [简体中文](README_zh.md) · Français
+
+Consultez les niveaux de batterie dans la barre des menus, le Dock et les widgets du Mac. Cette version propose un **fond en verre pour les quatre types de widgets**, sans modifier le style des icônes ni celui des autres widgets. Les jauges gardent leurs couleurs en mode pleine couleur.
+
+Ce dépôt reprend [AirBattery Plus](https://github.com/MsieurPafi/AirBattery-Plus) de MsieurPafi, basé sur [AirBattery](https://github.com/lihaoyun6/AirBattery) de lihaoyun6, et certains correctifs de la [version communautaire 1.6.5 de Callie](https://github.com/callieskye/Air-Battery).
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./img/preview_dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="./img/preview.png">
-  <img alt="Captures d'écran d'AirBattery Plus" src="./img/preview.png" width="840"/>
-</picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./img/preview_dark.png">
+    <img alt="Aperçu de l’interface d’AirBattery Plus en amont" src="./img/preview.png" width="840"/>
+  </picture>
+  <br><em>Aperçu d’AirBattery Plus en amont, sans le fond en verre facultatif.</em>
 </p>
 
-## Fonctions
+## Nouveautés
 
-- **Ce Mac**, **iPhone, iPad et Apple Watch** (en USB, Wi-Fi ou Bluetooth), **Apple Pencil**, **AirPods et Beats**, **Magic Keyboard, Mouse et Trackpad** et beaucoup d'autres **accessoires Bluetooth**.
-- Dans la **barre des menus**, le **Dock** ou des **widgets**, dans l'ordre de votre choix, avec des appareils épinglés dans la barre des menus.
-- **Alertes de batterie** quand un appareil est presque vide ou a fini de charger.
-- **Nearcast** : la batterie de vos autres Mac et de leurs appareils, chiffrée sur votre réseau local.
-- Outil en ligne de commande **`abtp`**, avec sortie JSON et CSV.
-- **Mises à jour intégrées**, signées par le projet. Aucune statistique d'usage : le seul accès à internet de l'app est la recherche de mises à jour ([Confidentialité](docs/guide/fr/permissions-privacy.md)).
-- Interface Liquid Glass sur macOS 26 et plus récent.
+- **Général → Alertes de batterie faible** : activez une alerte par défaut pour les accessoires locaux. Le seuil initial est de 20 %. Les règles par appareil restent prioritaires.
+- **Plus (⋯)** sur la ligne d’un appareil : copiez son nom ou son identifiant, ou coupez les alertes de batterie faible sans couper celles de fin de charge.
+- **Proximité** : affichez les deux écouteurs séparément, même si leurs niveaux sont identiques.
+- **Barre des menus et Dock** : remplacez le pourcentage des appareils épinglés par une jauge.
 
-## Installation
+Une lecture Bluetooth incomplète ne donne plus un faux 0 %. Les connexions BLE temporaires sont libérées après lecture. Quand les deux connexions sont disponibles, la lecture par USB a priorité sur le Wi-Fi. Voir les [notes de portage](docs/dev/CALLIE-165-PORT.md).
 
-macOS 12 ou plus récent. Téléchargez le DMG sur la [page des versions](../../releases), ouvrez-le et glissez **AirBattery Plus** dans Applications. L'app n'est pas notarisée : au premier lancement, autorisez-la dans **Réglages Système › Confidentialité et sécurité**. Pas à pas : [Prise en main](docs/guide/fr/getting-started.md).
+## Compiler cette version
 
-> [!TIP]
-> **Installée depuis un DMG téléchargé avec un navigateur ?** macOS garde l'app en quarantaine, ce qui bloque les mises à jour. Lancez une fois cette commande dans le Terminal, puis relancez AirBattery Plus :
-> ```
-> xattr -dr com.apple.quarantine "/Applications/AirBattery Plus.app"
-> ```
+L’app cible **macOS 12 ou plus récent**. Les [versions publiées en amont](https://github.com/MsieurPafi/AirBattery-Plus/releases) et le flux de mise à jour Sparkle concernent AirBattery Plus, pas ce dépôt. Une mise à jour en amont peut remplacer ces modifications.
 
-## Documentation
+```bash
+git clone https://github.com/azir12345/AirBattery.git
+cd AirBattery
+```
 
-- [Guide d'utilisation](docs/guide/fr/README.md) : appareils pris en charge, réglages, Nearcast, `abtp`, dépannage.
-- [Journal des modifications](CHANGELOG.md) (en anglais).
-- [Contribuer](CONTRIBUTING.md) (en anglais) : compiler l'app, la traduire, signaler un bogue.
+**Version standard :** ouvrez `AirBattery.xcodeproj` dans une version récente de Xcode, choisissez votre équipe de signature pour l’app, l’utilitaire de démarrage et le widget, puis compilez le schéma **AirBattery**. Le fond des widgets reste celui d’origine. Consultez les [notes de compilation](CONTRIBUTING.md#build-the-app) si Plus est déjà installé.
+
+**Fond en verre facultatif :** testé sur **macOS 27.3**. Nécessite macOS 27 ou plus récent et un SDK compatible. À la racine du dépôt :
+
+```bash
+python3 widget/build-glass.py /tmp/AirBatteryGlassRelease
+```
+
+Résultat : `/tmp/AirBatteryGlassRelease/Build/Products/Release/AirBattery Plus.app`
+
+Le [script](widget/build-glass.py) définit `AIRBATTERY_WIDGET_GLASS` et compile une version Release **non signée**, sans l’installer ni modifier Xcode. L’app et son extension doivent être signées pour tester le widget sur le bureau.
+
+> [!WARNING]
+> Cette variante utilise des API non publiques de WidgetKit et ne convient pas à l’App Store. Le script s’arrête si les symboles manquent dans le SDK. Sur un système antérieur à macOS 27 ou si les [contrôles à l’exécution](widget/widgetBundle.swift) échouent, le fond d’origine reste en place. Une évolution de macOS peut casser l’effet.
+
+Pour vérifier les scripts et la logique, lancez `bash scripts/ci-checks.sh` puis `swift test`. Ces tests ne vérifient pas le rendu ni les appareils réels.
+
+## Utilisation
+
+L’app suit la batterie du MacBook et des accessoires Bluetooth, dont les AirPods et les appareils Magic. Un iPhone ou un iPad peut être lu en USB, en Wi-Fi ou par Bluetooth après autorisation. L’Apple Watch nécessite un iPhone jumelé connecté en USB ou en Wi-Fi. Voir les [appareils pris en charge](docs/guide/fr/devices.md).
+
+**Nearcast** chiffre les échanges entre vos Mac sur le réseau local. L’outil **`abtp`** permet d’exporter les données en JSON ou CSV. Le [guide](docs/guide/fr/README.md), les [notes de confidentialité](docs/guide/fr/permissions-privacy.md), le [journal des modifications](CHANGELOG.md) et les [consignes de contribution](CONTRIBUTING.md) décrivent AirBattery Plus en amont.
 
 ## Crédits
 
