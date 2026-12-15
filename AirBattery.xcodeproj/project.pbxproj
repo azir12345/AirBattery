@@ -18,7 +18,7 @@
 		18347DCE2B88417500A78DF6 /* BatteryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18347DCD2B88417500A78DF6 /* BatteryView.swift */; };
 		1841D4512AA6071C0022A1BE /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1841D4502AA6071C0022A1BE /* ContentView.swift */; };
 		1841D4562AA6071D0022A1BE /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1841D4552AA6071D0022A1BE /* Preview Assets.xcassets */; };
-		1841D4782AA8DEF20022A1BE /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 1841D47A2AA8DEF20022A1BE /* Localizable.strings */; };
+		1841D4782AA8DEF20022A1BE /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F1C0A1B2C3D4E5F60718293C /* Localizable.xcstrings */; };
 		1841D47D2AAA20F80022A1BE /* InternalBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1841D47C2AAA20F80022A1BE /* InternalBattery.swift */; };
 		1841D4812AAA28880022A1BE /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1841D4802AAA28880022A1BE /* SettingsView.swift */; };
 		184ADEDA2DDB2C8A004791F0 /* ArgumentParser in Frameworks */ = {isa = PBXBuildFile; productRef = 184ADED92DDB2C8A004791F0 /* ArgumentParser */; };
@@ -26,10 +26,8 @@
 		184ADEE62DDB49C7004791F0 /* InternalBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1841D47C2AAA20F80022A1BE /* InternalBattery.swift */; };
 		184ADF002DDB6C9F004791F0 /* AirBatteryApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEF32DDB6C9F004791F0 /* AirBatteryApp.swift */; };
 		184ADF012DDB6C9F004791F0 /* AppleScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEF42DDB6C9F004791F0 /* AppleScript.swift */; };
-		184ADF022DDB6C9F004791F0 /* BTTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEF52DDB6C9F004791F0 /* BTTool.swift */; };
 		184ADF032DDB6C9F004791F0 /* CommandLineTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEF62DDB6C9F004791F0 /* CommandLineTool.swift */; };
 		184ADF042DDB6C9F004791F0 /* GroupForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEF72DDB6C9F004791F0 /* GroupForm.swift */; };
-		184ADF052DDB6C9F004791F0 /* InfoButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEF82DDB6C9F004791F0 /* InfoButton.swift */; };
 		184ADF062DDB6C9F004791F0 /* Multipeer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEFA2DDB6C9F004791F0 /* Multipeer.swift */; };
 		184ADF072DDB6C9F004791F0 /* Sparkle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEFC2DDB6C9F004791F0 /* Sparkle.swift */; };
 		184ADF082DDB6C9F004791F0 /* Supports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEFD2DDB6C9F004791F0 /* Supports.swift */; };
@@ -38,7 +36,7 @@
 		184ADF0B2DDB6C9F004791F0 /* Scriptable.sdef in Resources */ = {isa = PBXBuildFile; fileRef = 184ADEFB2DDB6C9F004791F0 /* Scriptable.sdef */; };
 		184ADF0C2DDB6C9F004791F0 /* Supports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEFD2DDB6C9F004791F0 /* Supports.swift */; };
 		184ADF0D2DDB6C9F004791F0 /* Supports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184ADEFD2DDB6C9F004791F0 /* Supports.swift */; };
-		184ADF0E2DDB83EC004791F0 /* abt in CopyFiles */ = {isa = PBXBuildFile; fileRef = 184ADED12DDB2B37004791F0 /* abt */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		184ADF0E2DDB83EC004791F0 /* abtp in CopyFiles */ = {isa = PBXBuildFile; fileRef = 184ADED12DDB2B37004791F0 /* abtp */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		185AE80E2BA6041400FE1AA2 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 185AE80D2BA6041400FE1AA2 /* main.swift */; };
 		185E382D2C2733B9005578EC /* BTDBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 185E382C2C2733B9005578EC /* BTDBattery.swift */; };
 		18892A892B81F8320017377E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 18892A882B81F8320017377E /* WidgetKit.framework */; };
@@ -49,10 +47,10 @@
 		18892AA22B82F0880017377E /* AirBatteryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F615F82B76439300873AA4 /* AirBatteryModel.swift */; };
 		18892AA32B82F09C0017377E /* InternalBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1841D47C2AAA20F80022A1BE /* InternalBattery.swift */; };
 		1895851B2B724DCD00108E5C /* IDeviceBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1895851A2B724DCD00108E5C /* IDeviceBattery.swift */; };
-		189BD5E92BDE69660056D06C /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 189BD5EB2BDE69660056D06C /* InfoPlist.strings */; };
+		189BD5E92BDE69660056D06C /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F1C0A1B2C3D4E5F60718293D /* InfoPlist.xcstrings */; };
 		18A0A9CB2AAE07EA00975B81 /* Credits.rtf in Resources */ = {isa = PBXBuildFile; fileRef = 18A0A9CD2AAE07EA00975B81 /* Credits.rtf */; };
 		18B8E5C62B8329C500A20D03 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1841D4522AA6071D0022A1BE /* Assets.xcassets */; };
-		18B8E5C72B83C32100A20D03 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 1841D47A2AA8DEF20022A1BE /* Localizable.strings */; };
+		18B8E5C72B83C32100A20D03 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F1C0A1B2C3D4E5F60718293C /* Localizable.xcstrings */; };
 		18B8E5C92B83C9AD00A20D03 /* BatteryWidget2.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18B8E5C82B83C9AD00A20D03 /* BatteryWidget2.swift */; };
 		18BBC0672C16F4F900D9FE76 /* MultipeerKit in Frameworks */ = {isa = PBXBuildFile; productRef = 18BBC0662C16F4F900D9FE76 /* MultipeerKit */; };
 		18E6E36E2C0BA6A800A666CE /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 18E6E36D2C0BA6A800A666CE /* Sparkle */; };
@@ -60,6 +58,7 @@
 		18EF7E632C141CB70065A9E1 /* BatteryWidget3.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18EF7E622C1414A50065A9E1 /* BatteryWidget3.swift */; };
 		18F615F32B763DD800873AA4 /* BLEBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F615F22B763DD800873AA4 /* BLEBattery.swift */; };
 		18F615F92B76439300873AA4 /* AirBatteryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F615F82B76439300873AA4 /* AirBatteryModel.swift */; };
+		F1C0A1B2C3D4E5F60718293B /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = F1C0A1B2C3D4E5F60718293A /* AppIcon.icon */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -98,7 +97,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 7;
 			files = (
-				184ADF0E2DDB83EC004791F0 /* abt in CopyFiles */,
+				184ADF0E2DDB83EC004791F0 /* abtp in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -131,16 +130,13 @@
 		1841D4502AA6071C0022A1BE /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		1841D4522AA6071D0022A1BE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1841D4552AA6071D0022A1BE /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
-		1841D47B2AA8DF0B0022A1BE /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		1841D47C2AAA20F80022A1BE /* InternalBattery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InternalBattery.swift; sourceTree = "<group>"; };
 		1841D4802AAA28880022A1BE /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		184ADED12DDB2B37004791F0 /* abt */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = abt; sourceTree = BUILT_PRODUCTS_DIR; };
+		184ADED12DDB2B37004791F0 /* abtp */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = abtp; sourceTree = BUILT_PRODUCTS_DIR; };
 		184ADEF32DDB6C9F004791F0 /* AirBatteryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirBatteryApp.swift; sourceTree = "<group>"; };
 		184ADEF42DDB6C9F004791F0 /* AppleScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleScript.swift; sourceTree = "<group>"; };
-		184ADEF52DDB6C9F004791F0 /* BTTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BTTool.swift; sourceTree = "<group>"; };
 		184ADEF62DDB6C9F004791F0 /* CommandLineTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandLineTool.swift; sourceTree = "<group>"; };
 		184ADEF72DDB6C9F004791F0 /* GroupForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupForm.swift; sourceTree = "<group>"; };
-		184ADEF82DDB6C9F004791F0 /* InfoButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoButton.swift; sourceTree = "<group>"; };
 		184ADEF92DDB6C9F004791F0 /* logReader.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = logReader.sh; sourceTree = "<group>"; };
 		184ADEFA2DDB6C9F004791F0 /* Multipeer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Multipeer.swift; sourceTree = "<group>"; };
 		184ADEFB2DDB6C9F004791F0 /* Scriptable.sdef */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Scriptable.sdef; sourceTree = "<group>"; };
@@ -158,20 +154,22 @@
 		18892A952B81F8330017377E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		18892A962B81F8330017377E /* widget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = widget.entitlements; sourceTree = "<group>"; };
 		1893984B2DF73D6800E7C32E /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; name = "zh-Hant"; path = "zh-Hant.lproj/Credits.rtf"; sourceTree = "<group>"; };
-		1893984C2DF73D8100E7C32E /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
-		1893984D2DF73DF000E7C32E /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		1895851A2B724DCD00108E5C /* IDeviceBattery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IDeviceBattery.swift; sourceTree = "<group>"; };
-		189BD5EA2BDE69660056D06C /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		18A0A9CC2AAE07EA00975B81 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; name = "zh-Hans"; path = "zh-Hans.lproj/Credits.rtf"; sourceTree = "<group>"; };
 		18B8E5C82B83C9AD00A20D03 /* BatteryWidget2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryWidget2.swift; sourceTree = "<group>"; };
 		18C7CFDE2AAF842E005898EF /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; name = Base; path = Base.lproj/Credits.rtf; sourceTree = "<group>"; };
 		18EF7E622C1414A50065A9E1 /* BatteryWidget3.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryWidget3.swift; sourceTree = "<group>"; };
 		18F615F22B763DD800873AA4 /* BLEBattery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEBattery.swift; sourceTree = "<group>"; };
 		18F615F82B76439300873AA4 /* AirBatteryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirBatteryModel.swift; sourceTree = "<group>"; };
+		F1C0A1B2C3D4E5F60718293A /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		F1C0A1B2C3D4E5F60718293C /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		F1C0A1B2C3D4E5F60718293D /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		F1C0A1B2C3D4E5F60718293E /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; name = fr; path = fr.lproj/Credits.rtf; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		184ADED22DDB2B37004791F0 /* abt */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = abt; sourceTree = "<group>"; };
+		F0A0B0C0D0E0F00112233445 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Shared; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -234,12 +232,12 @@
 		1841D4422AA6071C0022A1BE = {
 			isa = PBXGroup;
 			children = (
-				189BD5EB2BDE69660056D06C /* InfoPlist.strings */,
 				180A51B72B84DC3700CF2D15 /* libimobiledevice */,
 				1841D44D2AA6071C0022A1BE /* AirBattery */,
 				18892A8C2B81F8320017377E /* widget */,
 				18283DA22B854776009B1B13 /* AirBatteryHelper */,
 				184ADED22DDB2B37004791F0 /* abt */,
+				F0A0B0C0D0E0F00112233445 /* Shared */,
 				18892A872B81F8320017377E /* Frameworks */,
 				1841D44C2AA6071C0022A1BE /* Products */,
 			);
@@ -251,7 +249,7 @@
 				1841D44B2AA6071C0022A1BE /* AirBattery.app */,
 				18892A862B81F8320017377E /* AirBatteryWidgetExtension.appex */,
 				18283DA12B854776009B1B13 /* AirBatteryHelper.app */,
-				184ADED12DDB2B37004791F0 /* abt */,
+				184ADED12DDB2B37004791F0 /* abtp */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -263,10 +261,12 @@
 				18F615F72B763FC900873AA4 /* ViewModel */,
 				18F615F62B763FAB00873AA4 /* BatteryInfo */,
 				18A0A9CD2AAE07EA00975B81 /* Credits.rtf */,
+				F1C0A1B2C3D4E5F60718293A /* AppIcon.icon */,
 				1841D4522AA6071D0022A1BE /* Assets.xcassets */,
 				186671CC2B791CF700D4D27B /* Info.plist */,
 				18283DB22B8583A4009B1B13 /* AirBattery.entitlements */,
-				1841D47A2AA8DEF20022A1BE /* Localizable.strings */,
+				F1C0A1B2C3D4E5F60718293C /* Localizable.xcstrings */,
+				F1C0A1B2C3D4E5F60718293D /* InfoPlist.xcstrings */,
 				1841D4542AA6071D0022A1BE /* Preview Content */,
 			);
 			path = AirBattery;
@@ -285,10 +285,8 @@
 			children = (
 				184ADEF32DDB6C9F004791F0 /* AirBatteryApp.swift */,
 				184ADEF42DDB6C9F004791F0 /* AppleScript.swift */,
-				184ADEF52DDB6C9F004791F0 /* BTTool.swift */,
 				184ADEF62DDB6C9F004791F0 /* CommandLineTool.swift */,
 				184ADEF72DDB6C9F004791F0 /* GroupForm.swift */,
-				184ADEF82DDB6C9F004791F0 /* InfoButton.swift */,
 				184ADEF92DDB6C9F004791F0 /* logReader.sh */,
 				184ADEFA2DDB6C9F004791F0 /* Multipeer.swift */,
 				184ADEFB2DDB6C9F004791F0 /* Scriptable.sdef */,
@@ -361,6 +359,9 @@
 			);
 			dependencies = (
 			);
+			fileSystemSynchronizedGroups = (
+				F0A0B0C0D0E0F00112233445 /* Shared */,
+			);
 			name = AirBatteryHelper;
 			productName = AirBatteryHelper;
 			productReference = 18283DA12B854776009B1B13 /* AirBatteryHelper.app */;
@@ -381,6 +382,9 @@
 			);
 			dependencies = (
 				18892A982B81F8330017377E /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F0A0B0C0D0E0F00112233445 /* Shared */,
 			);
 			name = AirBattery;
 			packageProductDependencies = (
@@ -405,13 +409,14 @@
 			);
 			fileSystemSynchronizedGroups = (
 				184ADED22DDB2B37004791F0 /* abt */,
+				F0A0B0C0D0E0F00112233445 /* Shared */,
 			);
 			name = abt;
 			packageProductDependencies = (
 				184ADED92DDB2C8A004791F0 /* ArgumentParser */,
 			);
 			productName = atb;
-			productReference = 184ADED12DDB2B37004791F0 /* abt */;
+			productReference = 184ADED12DDB2B37004791F0 /* abtp */;
 			productType = "com.apple.product-type.tool";
 		};
 		18892A852B81F8320017377E /* AirBatteryWidgetExtension */ = {
@@ -425,6 +430,9 @@
 			buildRules = (
 			);
 			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				F0A0B0C0D0E0F00112233445 /* Shared */,
 			);
 			name = AirBatteryWidgetExtension;
 			productName = widgetExtension;
@@ -464,6 +472,7 @@
 				Base,
 				"zh-Hans",
 				"zh-Hant",
+				fr,
 			);
 			mainGroup = 1841D4422AA6071C0022A1BE;
 			packageReferences = (
@@ -498,12 +507,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				1841D4562AA6071D0022A1BE /* Preview Assets.xcassets in Resources */,
-				189BD5E92BDE69660056D06C /* InfoPlist.strings in Resources */,
-				1841D4782AA8DEF20022A1BE /* Localizable.strings in Resources */,
+				189BD5E92BDE69660056D06C /* InfoPlist.xcstrings in Resources */,
+				1841D4782AA8DEF20022A1BE /* Localizable.xcstrings in Resources */,
 				180A51B82B84DC3700CF2D15 /* libimobiledevice in Resources */,
 				184ADF0A2DDB6C9F004791F0 /* logReader.sh in Resources */,
 				184ADF0B2DDB6C9F004791F0 /* Scriptable.sdef in Resources */,
 				18E8A8DB2DDB8D4E002E9A4B /* Assets.xcassets in Resources */,
+				F1C0A1B2C3D4E5F60718293B /* AppIcon.icon in Resources */,
 				18A0A9CB2AAE07EA00975B81 /* Credits.rtf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -513,7 +523,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				18B8E5C62B8329C500A20D03 /* Assets.xcassets in Resources */,
-				18B8E5C72B83C32100A20D03 /* Localizable.strings in Resources */,
+				18B8E5C72B83C32100A20D03 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -540,10 +550,8 @@
 				18F615F92B76439300873AA4 /* AirBatteryModel.swift in Sources */,
 				184ADF002DDB6C9F004791F0 /* AirBatteryApp.swift in Sources */,
 				184ADF012DDB6C9F004791F0 /* AppleScript.swift in Sources */,
-				184ADF022DDB6C9F004791F0 /* BTTool.swift in Sources */,
 				184ADF032DDB6C9F004791F0 /* CommandLineTool.swift in Sources */,
 				184ADF042DDB6C9F004791F0 /* GroupForm.swift in Sources */,
-				184ADF052DDB6C9F004791F0 /* InfoButton.swift in Sources */,
 				184ADF062DDB6C9F004791F0 /* Multipeer.swift in Sources */,
 				184ADF072DDB6C9F004791F0 /* Sparkle.swift in Sources */,
 				184ADF082DDB6C9F004791F0 /* Supports.swift in Sources */,
@@ -592,31 +600,13 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
-		1841D47A2AA8DEF20022A1BE /* Localizable.strings */ = {
-			isa = PBXVariantGroup;
-			children = (
-				1841D47B2AA8DF0B0022A1BE /* zh-Hans */,
-				1893984D2DF73DF000E7C32E /* zh-Hant */,
-			);
-			name = Localizable.strings;
-			sourceTree = "<group>";
-		};
-		189BD5EB2BDE69660056D06C /* InfoPlist.strings */ = {
-			isa = PBXVariantGroup;
-			children = (
-				189BD5EA2BDE69660056D06C /* zh-Hans */,
-				1893984C2DF73D8100E7C32E /* zh-Hant */,
-			);
-			name = InfoPlist.strings;
-			path = AirBattery;
-			sourceTree = "<group>";
-		};
 		18A0A9CD2AAE07EA00975B81 /* Credits.rtf */ = {
 			isa = PBXVariantGroup;
 			children = (
 				18A0A9CC2AAE07EA00975B81 /* zh-Hans */,
 				18C7CFDE2AAF842E005898EF /* Base */,
 				1893984B2DF73D6800E7C32E /* zh-Hant */,
+				F1C0A1B2C3D4E5F60718293E /* fr */,
 			);
 			name = Credits.rtf;
 			sourceTree = "<group>";
@@ -635,21 +625,21 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 148;
 				DEVELOPMENT_ASSET_PATHS = "\"AirBatteryHelper/Preview Content\"";
-				DEVELOPMENT_TEAM = L4T783637F;
+				DEVELOPMENT_TEAM = PCH7VR8GPS;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSBackgroundOnly = YES;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6, © 2026 Côme Bouquet.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.4.8;
-				PRODUCT_BUNDLE_IDENTIFIER = com.lihaoyun6.AirBatteryHelper;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID_PREFIX).AirBatteryHelper";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
@@ -669,21 +659,21 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 148;
 				DEVELOPMENT_ASSET_PATHS = "\"AirBatteryHelper/Preview Content\"";
-				DEVELOPMENT_TEAM = L4T783637F;
+				DEVELOPMENT_TEAM = PCH7VR8GPS;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSBackgroundOnly = YES;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6, © 2026 Côme Bouquet.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.4.8;
-				PRODUCT_BUNDLE_IDENTIFIER = com.lihaoyun6.AirBatteryHelper;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID_PREFIX).AirBatteryHelper";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -695,6 +685,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				APP_ID_PREFIX = io.github.msieurpafi;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -744,7 +735,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -758,6 +749,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				APP_ID_PREFIX = io.github.msieurpafi;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -801,7 +793,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
@@ -818,27 +810,29 @@
 				CODE_SIGN_ENTITLEMENTS = AirBattery/AirBattery.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 163;
+				CURRENT_PROJECT_VERSION = 1143;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"AirBattery/Preview Content\"";
-				DEVELOPMENT_TEAM = L4T783637F;
+				DEVELOPMENT_TEAM = PCH7VR8GPS;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AirBattery/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "AirBattery Plus";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "AirBattery uses Bluetooth to collect battery information from peripheral devices.";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. All rights reserved.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AirBattery will collect battery information through the local network.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "AirBattery Plus uses Bluetooth to collect battery information from peripheral devices.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6, © 2026 Côme Bouquet.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AirBattery Plus will collect battery information through the local network.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
-				MARKETING_VERSION = 1.6.3;
-				PRODUCT_BUNDLE_IDENTIFIER = com.lihaoyun6.AirBattery;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MARKETING_VERSION = 1.14.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID_PREFIX).AirBattery";
+				PRODUCT_MODULE_NAME = AirBattery;
+				PRODUCT_NAME = "AirBattery Plus";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};
@@ -852,27 +846,29 @@
 				CODE_SIGN_ENTITLEMENTS = AirBattery/AirBattery.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 163;
+				CURRENT_PROJECT_VERSION = 1143;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"AirBattery/Preview Content\"";
-				DEVELOPMENT_TEAM = L4T783637F;
+				DEVELOPMENT_TEAM = PCH7VR8GPS;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AirBattery/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "AirBattery Plus";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "AirBattery uses Bluetooth to collect battery information from peripheral devices.";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. All rights reserved.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AirBattery will collect battery information through the local network.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "AirBattery Plus uses Bluetooth to collect battery information from peripheral devices.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6, © 2026 Côme Bouquet.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AirBattery Plus will collect battery information through the local network.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
-				MARKETING_VERSION = 1.6.3;
-				PRODUCT_BUNDLE_IDENTIFIER = com.lihaoyun6.AirBattery;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MARKETING_VERSION = 1.14.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID_PREFIX).AirBattery";
+				PRODUCT_MODULE_NAME = AirBattery;
+				PRODUCT_NAME = "AirBattery Plus";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};
@@ -883,12 +879,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = L4T783637F;
+				DEVELOPMENT_TEAM = PCH7VR8GPS;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				PRODUCT_NAME = abtp;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_VERSION = 5.0;
 			};
@@ -899,12 +895,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = L4T783637F;
+				DEVELOPMENT_TEAM = PCH7VR8GPS;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				PRODUCT_NAME = abtp;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -917,24 +913,24 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_ENTITLEMENTS = widget/widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 163;
-				DEVELOPMENT_TEAM = L4T783637F;
+				CURRENT_PROJECT_VERSION = 1143;
+				DEVELOPMENT_TEAM = PCH7VR8GPS;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = widget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = widget;
 				INFOPLIST_KEY_LSApplicationCategoryType = "";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6, © 2026 Côme Bouquet.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
-				MARKETING_VERSION = 1.6.3;
-				PRODUCT_BUNDLE_IDENTIFIER = com.lihaoyun6.AirBattery.widget;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MARKETING_VERSION = 1.14.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID_PREFIX).AirBattery.widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
@@ -951,24 +947,24 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_ENTITLEMENTS = widget/widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 163;
-				DEVELOPMENT_TEAM = L4T783637F;
+				CURRENT_PROJECT_VERSION = 1143;
+				DEVELOPMENT_TEAM = PCH7VR8GPS;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = widget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = widget;
 				INFOPLIST_KEY_LSApplicationCategoryType = "";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6, © 2026 Côme Bouquet.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
-				MARKETING_VERSION = 1.6.3;
-				PRODUCT_BUNDLE_IDENTIFIER = com.lihaoyun6.AirBattery.widget;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MARKETING_VERSION = 1.14.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID_PREFIX).AirBattery.widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;

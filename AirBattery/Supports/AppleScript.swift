@@ -22,8 +22,8 @@ class listAll: NSScriptCommand {
 class reloadAll: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
         Thread.detachNewThread {
-            print("Reloading all widgets...")
-            AirBatteryModel.writeData()
+            Log.app.debug("AppleScript: reload widgets")
+            AirBatteryModel.writeData(force: true)
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
@@ -31,26 +31,26 @@ class reloadAll: NSScriptCommand {
 
 class getUsage: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        let device = self.evaluatedArguments!["name"] as! String
+        guard let device = self.evaluatedArguments?["name"] as? String else { return -1 }
         var allDevices = AirBatteryModel.getAll(noFilter: true)
         let ibStatus = InternalBattery.status
         if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
         let ncFiles = getFiles(withExtension: "json", in: ncFolder)
         for ncFile in ncFiles { allDevices += AirBatteryModel.ncGetAll(url: ncFile) }
-        for d in allDevices { if d.deviceName == device { return d.batteryLevel } }
+        for d in allDevices { if DeviceIdentity.sameName(d.deviceName, device) { return d.batteryLevel } }
         return -1
     }
 }
 
 class getStatus: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        let device = self.evaluatedArguments!["name"] as! String
+        guard let device = self.evaluatedArguments?["name"] as? String else { return -1 }
         var allDevices = AirBatteryModel.getAll(noFilter: true)
         let ibStatus = InternalBattery.status
         if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
         let ncFiles = getFiles(withExtension: "json", in: ncFolder)
         for ncFile in ncFiles { allDevices += AirBatteryModel.ncGetAll(url: ncFile) }
-        for d in allDevices { if d.deviceName == device { return d.isCharging } }
+        for d in allDevices { if DeviceIdentity.sameName(d.deviceName, device) { return d.isCharging } }
         return -1
     }
 }

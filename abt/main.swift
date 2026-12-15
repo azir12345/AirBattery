@@ -10,7 +10,7 @@ import ArgumentParser
 
 let fd = FileManager.default
 let ud = UserDefaults.standard
-let key = "com.lihaoyun6.AirBattery.widget"
+let key = AppIdentifiers.widget
 let ncFolder = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appendingPathComponent("Containers/\(AirBatteryModel.key)/Data/Documents/NearcastData")
 
 extension Device {
@@ -24,7 +24,8 @@ extension Device {
             status = "-"
         }
         let stamp = realUpdate != 0.0 ? realUpdate : lastUpdate
-        let min = Int((stamp - Double(Date().timeIntervalSince1970)) / 60)
+        // Minutes since the last update
+        let min = Int((Date().timeIntervalSince1970 - stamp) / 60)
         return item(
             device: deviceName,
             level: batteryLevel,
@@ -43,7 +44,7 @@ struct item: Codable, Equatable {
 
 
 struct airbattery: ParsableCommand {
-    static var configuration = CommandConfiguration(version: "0.1.0")
+    static var configuration = CommandConfiguration(commandName: "abtp", abstract: "List the battery levels collected by AirBattery Plus.", version: "0.1.0")
     
     @Flag(name: .shortAndLong, help: "Including Nearcast devices")
     var nearcast: Bool = false
@@ -63,18 +64,18 @@ struct airbattery: ParsableCommand {
     }
 
     mutating func run() throws {
-        if let url = URL(string: "airbattery://writedata") {
+        if let url = AppIdentifiers.url("writedata") {
             let config = NSWorkspace.OpenConfiguration()
             config.activates = false
             NSWorkspace.shared.open(url, configuration: config)
         }
         usleep(500000)
-        var devices = AirBatteryModel.readData()
+        // Read the copy the app exports outside the widget's sandbox container
+        // (see AirBatteryModel.exportForTools): the container itself is protected.
+        let exportFolder = AirBatteryModel.exportFolder()
+        var devices = AirBatteryModel.readData(url: exportFolder.appendingPathComponent("data.json"))
         if nearcast {
-            let allNearcast = getFiles(withExtension: "json", in: ncFolder)
-            for jsonUrl in allNearcast {
-                devices += AirBatteryModel.ncGetAll(url: jsonUrl, fromWidget: true)
-            }
+            devices += AirBatteryModel.readData(url: exportFolder.appendingPathComponent("nearcast.json"))
         }
         let items: [item] = devices.map { $0.toItem() }
         if json {
@@ -97,7 +98,9 @@ struct airbattery: ParsableCommand {
         var joined = rows.joined(separator: "\n") + "\n"
         
         if csv {
-            print(joined.replacingOccurrences(of: "\t", with: ","))
+            // RFC 4180: quote every field, double the quotes inside a name
+            let quote = { (field: String) in "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+            print((["Device,Level,Status"] + items.map { "\(quote($0.device)),\($0.level),\(quote($0.status))" }).joined(separator: "\n"))
             return
         }
         

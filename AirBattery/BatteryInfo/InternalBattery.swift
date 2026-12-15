@@ -19,7 +19,14 @@ struct iBattery {
 }
 
 class InternalBattery {
-    static var status: iBattery = getPowerState()
+    // Written on the main thread twice a second, read from background threads (widget data,
+    // Nearcast, AppleScript): unsynchronized, it is the same kind of race as upstream #215.
+    private static let statusLock = NSLock()
+    private static var _status: iBattery = getPowerState()
+    static var status: iBattery {
+        get { statusLock.lock(); defer { statusLock.unlock() }; return _status }
+        set { statusLock.lock(); defer { statusLock.unlock() }; _status = newValue }
+    }
     
     var name: String?
     var timeToFull: Int?
@@ -41,8 +48,9 @@ class InternalBattery {
 
     var charge: Double? {
         get {
+            // A zero capacity (seen on degraded batteries) would give an infinite level
             if let current = self.currentCapacity,
-               let max = self.maxCapacity {
+               let max = self.maxCapacity, max > 0 {
                 return (Double(current) / Double(max)) * 100.0
             }
             return nil
@@ -112,7 +120,10 @@ class InternalFinder {
     }
 
     fileprivate func close() {
-        IOServiceClose(self.serviceInternal)
+        // serviceInternal comes from IOServiceGetMatchingService and is never opened with
+        // IOServiceOpen, so it must only be released. Calling IOServiceClose on it raised a
+        // Mach port EXC_GUARD (type=0x1 flavor=0x200, invalid name) on every read, i.e.
+        // twice per second while the menu bar icon refreshes (upstream #207).
         IOObjectRelease(self.serviceInternal)
 
         self.serviceInternal = 0
@@ -140,23 +151,40 @@ class InternalFinder {
 
         for ps in sources {
             // Fetch the information for a given power source out of our snapshot
-            let info = IOPSGetPowerSourceDescription(snapshot, ps).takeUnretainedValue() as! Dictionary<String, Any>
+            guard let info = IOPSGetPowerSourceDescription(snapshot, ps).takeUnretainedValue() as? Dictionary<String, Any> else { continue }
 
             // Pull out the name and capacity
             battery.name = info[kIOPSNameKey] as? String
 
             battery.timeToEmpty = info[kIOPSTimeToEmptyKey] as? Int
             battery.timeToFull = info[kIOPSTimeToFullChargeKey] as? Int
+
+            // Same pair macOS uses for its own menu bar percentage. The AppleSmartBattery
+            // registry values below can differ when a charge limit is set (reported as 84-89%
+            // shown for an 80% limit in callieskye's 1.6.5), so they are only a fallback.
+            battery.currentCapacity = info[kIOPSCurrentCapacityKey] as? Int
+            battery.maxCapacity = info[kIOPSMaxCapacityKey] as? Int
         }
 
-        // Capacities
-        battery.currentCapacity = self.getIntValue("CurrentCapacity" as CFString)
-        battery.maxCapacity = self.getIntValue("MaxCapacity" as CFString)
+        // Capacities (fallback when IOPowerSources has no capacity pair)
+        if battery.currentCapacity == nil || battery.maxCapacity == nil {
+            battery.currentCapacity = self.getIntValue("CurrentCapacity" as CFString)
+            battery.maxCapacity = self.getIntValue("MaxCapacity" as CFString)
+        }
+        // Not displayed today. On Apple Silicon (macOS 27.0.1), DesignCapacity and
+        // NominalChargeCapacity (mAh) live in the "BatteryData" dictionary, not at the top
+        // level, and MaxCapacity is a percentage: see docs/dev/COMPAT.md before using these.
         battery.designCapacity = self.getIntValue("DesignCapacity" as CFString)
 
         // Battery Cycles
         battery.cycleCount = self.getIntValue("CycleCount" as CFString)
         battery.designCycleCount = self.getIntValue("DesignCycleCount9C" as CFString)
+        if battery.cycleCount == nil || battery.designCycleCount == nil,
+           let value = IORegistryEntryCreateCFProperty(serviceInternal, "BatteryData" as CFString, kCFAllocatorDefault, 0),
+           let data = value.takeRetainedValue() as? [String: Any] {
+            battery.cycleCount = battery.cycleCount ?? (data["CycleCount"] as? Int)
+            battery.designCycleCount = battery.designCycleCount ?? (data["DesignCycleCount9C"] as? Int)
+        }
 
         // Plug
         battery.acPowered = self.getBoolValue("ExternalConnected" as CFString)
@@ -211,7 +239,8 @@ class InternalFinder {
 
     fileprivate func getTemperature() -> Double? {
         if let value = IORegistryEntryCreateCFProperty(self.serviceInternal, "Temperature" as CFString, kCFAllocatorDefault, 0) {
-            return value.takeRetainedValue() as! Double / 100.0
+            guard let temperature = value.takeRetainedValue() as? Double else { return nil }
+            return temperature / 100.0
         }
 
         return nil
@@ -235,7 +264,7 @@ class InternalFinder {
 
     fileprivate func getManufactureDate() -> Date? {
         if let value = IORegistryEntryCreateCFProperty(self.serviceInternal, "ManufactureDate" as CFString, kCFAllocatorDefault, 0) {
-            let date = value.takeRetainedValue() as! Int
+            guard let date = value.takeRetainedValue() as? Int else { return nil }
 
             let day = date & 31
             let month = (date >> 5) & 15

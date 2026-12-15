@@ -10,21 +10,27 @@ import WidgetKit
 import UserNotifications
 import IOBluetooth
 import Sparkle
+import ServiceManagement
+import IOKit.ps
 
 let fd = FileManager.default
 let ud = UserDefaults.standard
 var updaterController: SPUStandardUpdaterController!
 var statusBarItem: NSStatusItem!
 var pinnedItems = [NSStatusItem]()
-var netcastService: MultipeerService = MultipeerService(serviceType: "airbattery-nc")
+/// Icon name currently shown by each pinned item, keyed by device name.
+var pinnedIcons = [String: String]()
+var netcastService: MultipeerService = MultipeerService(serviceType: Nearcast.serviceType)
 let ncFolder = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appendingPathComponent("Containers/\(AirBatteryModel.key)/Data/Documents/NearcastData")
-let systemUUID = getMacDeviceUUID()
 var dockWindow = AutoHideWindow()
 var menuPopover = NSPopover()
 let bleBattery = BLEBattery()
 let btdBattery = BTDBattery()
 var updateDelay = 1
 var keepAliveActivity: NSObjectProtocol? = nil
+// Serial queue: after wake many Bluetooth devices reconnect at once; handling them in
+// parallel ran several system_profiler scans and data updates concurrently.
+let btConnectQueue = DispatchQueue(label: "\(AppIdentifiers.app).btconnect", qos: .background)
 
 @main
 struct AirBatteryApp: App {
@@ -33,7 +39,7 @@ struct AirBatteryApp: App {
     init() {
         // If you want to start the updater manually, pass false to startingUpdater and call .startUpdater() later
         // This is where you can also pass an updater delegate if you need one
-        updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        updaterController = SPUStandardUpdaterController(startingUpdater: updatesEnabled, updaterDelegate: nil, userDriverDelegate: nil)
         registerNotificationCategory()
     }
     
@@ -91,7 +97,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         
         if response.actionIdentifier == "DELAY_30_MIN" {
             let deviceName = response.notification.request.content.userInfo["customInfo"] as? String ?? ""
-            lowPowerNoteDelay[deviceName] = Date().timeIntervalSince1970 + 1800
+            DispatchQueue.main.async {
+                lowPowerNoteDelay[deviceName] = Date().timeIntervalSince1970 + 1800
+            }
         }
         completionHandler()
     }
@@ -108,6 +116,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             var allDevices = AirBatteryModel.getAll()
             let ibStatus = InternalBattery.status
             if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+            allDevices = AirBatteryModel.sortForDisplay(allDevices)
             let contentViewSwiftUI = popover(fromDock: true, allDevice: allDevices)
             let contentView = NSHostingView(rootView: contentViewSwiftUI)
             let hiddenRow = AirBatteryModel.getBlackList().count > 0 ? 1 : 0
@@ -121,7 +130,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                     ncDeviceCount += count
                 }
             }
-            let menuHeight = CGFloat((max(max(allDevices.count,1)+ncDeviceCount,1)+hiddenRow)*37+30+ncCount)
+            var menuHeight = CGFloat((max(max(allDevices.count,1)+ncDeviceCount,1)+hiddenRow)*37+30+ncCount)
+            // Liquid Glass layout: measure the view (the formula above doesn't know its margins)
+            if ListMetrics.liquidGlass { menuHeight = contentView.fittingSize.height }
             let mouse = NSEvent.mouseLocation
             var menuX = mouse.x
             var menuY = mouse.y
@@ -151,25 +162,49 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                     menuX = menuX < visibleFrame.origin.x ? visibleFrame.origin.x + 20 : menuX + 10
                     menuY = max(menuY - menuHeight/2, visibleFrame.origin.y)
                 default:
-                    print("⚠️ Failed to get Dock orientation!")
+                    Log.app.error("Failed to get Dock orientation")
                 }
             }
             contentView.frame = NSRect(x: menuX, y: menuY, width: 352, height: menuHeight)
             dockWindow = AutoHideWindow(contentRect: contentView.frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-            dockWindow.title = "AirBattery Dock Window"
+            dockWindow.title = "AirBattery Plus Dock Window"
             dockWindow.level = .popUpMenu
-            dockWindow.contentView = contentView
             dockWindow.isOpaque = false
             dockWindow.backgroundColor = NSColor.clear
-            dockWindow.contentView?.wantsLayer = true
-            dockWindow.contentView?.layer?.cornerRadius = 7
-            dockWindow.contentView?.layer?.masksToBounds = true
+            if #available(macOS 26.0, *) {
+                // Same glass and corner radius as the menu bar popover, so the lists inside
+                // stay concentric with the window (D-020)
+                let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: contentView.frame.size))
+                glass.cornerRadius = ListMetrics.popoverCornerRadius
+                // The window keeps the size measured above: left to the hosting view, it could
+                // be resized after showing and grow down past the bottom of the screen
+                contentView.sizingOptions = []
+                contentView.frame.origin = .zero
+                glass.contentView = contentView
+                dockWindow.contentView = glass
+                dockWindow.hasShadow = true
+                var frame = dockWindow.frame
+                if let visible = (dockWindow.screen ?? NSScreen.main)?.visibleFrame {
+                    frame.origin.y = min(max(frame.origin.y, visible.minY), visible.maxY - frame.height)
+                }
+                Log.app.debug("Dock window frame \(NSStringFromRect(frame), privacy: .public)")
+                dockWindow.setFrame(frame, display: false)
+            } else {
+                dockWindow.contentView = contentView
+                dockWindow.contentView?.wantsLayer = true
+                dockWindow.contentView?.layer?.cornerRadius = 7
+                dockWindow.contentView?.layer?.masksToBounds = true
+            }
             dockWindow.makeKeyAndOrderFront(nil)
         }
         return true
     }
     
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // AppIdentifiers.prefix must match the APP_ID_PREFIX build setting,
+        // otherwise the widget container path and the helper checks break silently.
+        assert(Bundle.main.bundleIdentifier == AppIdentifiers.app,
+               "AppIdentifiers.prefix is out of sync with APP_ID_PREFIX")
         // default defaults (used if not set)
         ud.register(
             defaults: [
@@ -197,7 +232,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         if showOn == "dock" || showOn == "both" { NSApp.setActivationPolicy(.regular) }
         isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds, .withTimeZone]
         menu.addItem(withTitle:"Settings...".local, action: #selector(openSetting), keyEquivalent: "")
-        menu.addItem(withTitle:"About AirBattery".local, action: #selector(openAbout), keyEquivalent: "")
+        menu.addItem(withTitle:"About AirBattery Plus".local, action: #selector(openAbout), keyEquivalent: "")
         
         //处理旧版偏好设置
         if let alertList = (ud.object(forKey: "alertList") ?? []) as? [String] {
@@ -211,9 +246,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         if !fd.fileExists(atPath: ncFolder.path) {
             do {
                 try fd.createDirectory(at: ncFolder, withIntermediateDirectories: true, attributes: nil)
-                print("ℹ️ Folder created at: \(ncFolder.path)")
+                Log.nearcast.notice("Nearcast folder created at \(ncFolder.path)")
             } catch {
-                print("⚠️ Failed to create folder: \(error)")
+                Log.nearcast.error("Failed to create the Nearcast folder: \(String(describing: error), privacy: .public)")
             }
         } else {
             let oldFiles = getFiles(withExtension: "json", in: ncFolder)
@@ -225,14 +260,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(deviceIsConnected(notification:fromDevice:)))
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURLEvent(_:replyEvent:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
         //if let window = NSApplication.shared.windows.first { window.close() }
-        launchAtLogin = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.lihaoyun6.AirBatteryHelper" }
-        print("⚙️ Launch AirBattery at login = \(launchAtLogin)")
-        print("⚙️ Icon mode = \(showOn)")
-        if ncGroupID != "" { if nearCast { netcastService.resume() } }
+        launchAtLogin = LoginItem.isEnabled
+        Log.app.notice("Launch at login: \(self.launchAtLogin, privacy: .public)")
+        Log.app.notice("Icon mode: \(self.showOn, privacy: .public)")
+        if nearCast {
+            if Nearcast.normalize(ncGroupID) != nil {
+                netcastService.resume()
+            } else {
+                // A v1 Group ID (D-029): Nearcast v2 can't use it. Turn Nearcast off and say why.
+                nearCast = false
+                ncGroupID = ""
+                createNotification(title: "Nearcast".local, message: "Nearcast now uses a new, more secure protocol. Create a new group in Settings › Nearcast, then join it from your other Macs.".local)
+                Log.nearcast.notice("Nearcast turned off: the Group ID was a v1 one")
+            }
+        }
         if let result = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"]) { SPBluetoothDataModel.shared.data = result }
         
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
-            if let error = error { print("⚠️ Notification authorization denied: \(error.localizedDescription)") }
+            if let error = error { Log.app.error("Notification authorization denied: \(error.localizedDescription, privacy: .public)") }
         }
         UNUserNotificationCenter.current().delegate = self
         
@@ -240,9 +285,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         btdBattery.startScan()
         MagicBattery.shared.startScan()
         IDeviceBattery.shared.startScan()
+        Scheduler.shared.start()
+        PowerSourceMonitor.shared.start()
+        if updatesEnabled, let blocker = UpdateBlocker.current {
+            Log.app.notice("Updates can't be installed: \(blocker == .quarantined ? "the app is quarantined" : "the app is translocated", privacy: .public)")
+        }
+        #if DEBUG
+        DemoDevices.start()
+        #endif
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            AirBatteryModel.writeData()
+            AirBatteryModel.writeData(force: true)
             _ = AirBatteryModel.singleDeviceName()
             WidgetCenter.shared.reloadAllTimelines()
         }
@@ -250,6 +303,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         //menu.delegate = self
         //statusMenu.delegate = self
         statusBarItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // A stable name lets macOS and menu bar managers (Ice, Bartender…) remember the
+        // item's position across launches (upstream #182).
+        statusBarItem.autosaveName = "AirBatteryMainStatusItem"
         //statusBarItem.menu = statusMenu
         if let button = statusBarItem.button {
             button.target = self
@@ -270,7 +326,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         NSApp.dockTile.display()
         if nearCast {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                netcastService.refeshAll()
+                netcastService.refreshAll()
             }
         }
     }
@@ -281,18 +337,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
 
         if showOn == "dock" || showOn == "both" {
             let tipID = "ab.docktile-power.note"
-            let never = ud.object(forKey: "neverRemindMe") as! [String]
+            let never = (ud.stringArray(forKey: "neverRemindMe") ?? [])
             if !never.contains(tipID) {
-                let alert = createAlert(title: "AirBattery Tips".local, message: "Displaying AirBattery on the Dock will consume more power, it is better to use Menu Bar mode or Widgets.".local, button1: "Don't remind me again", button2: "OK")
+                let alert = createAlert(title: "AirBattery Plus Tips".local, message: "Displaying AirBattery Plus on the Dock will consume more power, it is better to use Menu Bar mode or Widgets.".local, button1: "Don't remind me again", button2: "OK")
                 if alert.runModal() == .alertFirstButtonReturn { ud.setValue(never + [tipID], forKey: "neverRemindMe") }
             }
         }
         
         if readBTHID {
             let tipID = "ab.third-party-device.note"
-            let never = ud.object(forKey: "neverRemindMe") as! [String]
+            let never = (ud.stringArray(forKey: "neverRemindMe") ?? [])
             if !never.contains(tipID) {
-                let alert = createAlert(title: "AirBattery Tips".local, message: "If some of your devices shows battery level in the Bluetooth menu, but AirBattery doesn't find it. Try disconnecting and reconnecting it, and wait a few minutes.".local, button1: "Don't remind me again", button2: "OK")
+                let alert = createAlert(title: "AirBattery Plus Tips".local, message: "If some of your devices shows battery level in the Bluetooth menu, but AirBattery Plus doesn't find it. Try disconnecting and reconnecting it, and wait a few minutes.".local, button1: "Don't remind me again", button2: "OK")
                 if alert.runModal() == .alertFirstButtonReturn { ud.setValue(never + [tipID], forKey: "neverRemindMe") }
             }
             // Bootstrap Enhanced HID scan incrementally with a short initial window
@@ -322,19 +378,31 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         }
     }
     
+    /// Last time a connection was handled, by Bluetooth address (main thread only).
+    private var lastConnectHandled: [String: Date] = [:]
+
     @objc func deviceIsConnected(notification: IOBluetoothUserNotification, fromDevice device: IOBluetoothDevice) {
         if readBTHID {
             let now = Date()
             if now.timeIntervalSince(startTime) >= 10 {
                 if let name = device.name, let macAdd = device.addressString {
                     if AirBatteryModel.checkIfBlocked(name: name) { return }
+                    // A device reconnecting in a loop must not start a full read each time
+                    // (system_profiler, logs): at most one per device and per minute.
+                    if let last = lastConnectHandled[macAdd], now.timeIntervalSince(last) < 60 { return }
+                    lastConnectHandled[macAdd] = now
                     //if let prefix = getFirstNCharacters(of: macAdd, count: 8) {
-                        print("ℹ️ \(name) (\(macAdd)) connected")
-                        DispatchQueue.global(qos: .background).async {
+                        Log.bluetooth.notice("\(name) (\(macAdd)) connected")
+                        // Read everything from the IOBluetoothDevice here on the main thread.
+                        // Capturing the device in the background closure crashed with
+                        // "pointer being freed was not allocated" when the closure released it
+                        // (e.g. devices reconnecting after wake from sleep).
+                        let isAppleDevice = device.isAppleDevice
+                        btConnectQueue.async {
                             usleep(2500000)
                             //if !appleMacPrefix.contains(prefix) {
-                            if !device.isAppleDevice {
-                                SPBluetoothDataModel.shared.refeshData { _ in
+                            if !isAppleDevice {
+                                SPBluetoothDataModel.shared.refreshData { _ in
                                     LogReader.shared.run(.connect)
                                     MagicBattery.shared.getIOBTBattery()
                                     MagicBattery.shared.getOtherBTBattery()
@@ -342,10 +410,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                             } else {
                                 if let device = AirBatteryModel.getByName(name) {
                                     if ["Trackpad", "Keyboard", "MMouse", "Mouse"].contains(device.deviceType) {
-                                        SPBluetoothDataModel.shared.refeshData { _ in MagicBattery.shared.scanDevices() }
+                                        SPBluetoothDataModel.shared.refreshData { _ in MagicBattery.shared.scanDevices() }
                                     }
                                 } else {
-                                    SPBluetoothDataModel.shared.refeshData { _ in MagicBattery.shared.scanDevices() }
+                                    SPBluetoothDataModel.shared.refreshData { _ in MagicBattery.shared.scanDevices() }
                                 }
                             }
                         }
@@ -355,42 +423,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         }
     }
     
-    /*func menuWillOpen(_ menu: NSMenu) {
-        dockWindow.orderOut(nil)
-        var allDevices = AirBatteryModel.getAll()
-        let ibStatus = InternalBattery.status
-        if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
-        let contentViewSwiftUI = popover(fromDock: false, allDevice: allDevices)
-        let contentView = NSHostingView(rootView: contentViewSwiftUI)
-        let hiddenRow = AirBatteryModel.getBlackList().count > 0 ? 1 : 0
-        let allNearcast = getFiles(withExtension: "json", in: ncFolder)
-        var ncCount = 0
-        var ncDeviceCount = 0
-        for jsonUrl in allNearcast {
-            let count = AirBatteryModel.ncGetAll(url: jsonUrl).count
-            if count != 0 {
-                ncCount += 7
-                ncDeviceCount += count
-            }
-        }
-        contentView.frame = NSRect(x: 0, y: 0, width: 352, height: (max(max(allDevices.count,1)+ncDeviceCount,1)+hiddenRow)*37+20+ncCount)
-        let menuItem = NSMenuItem()
-        menuItem.view = contentView
-        statusMenu.removeAllItems()
-        statusMenu.addItem(menuItem)
-    }*/
     
     @objc func togglePopover(_ sender: Any?) {
         if let button = statusBarItem.button, !menuPopover.isShown {
             var allDevices = AirBatteryModel.getAll()
             let ibStatus = InternalBattery.status
             if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+            allDevices = AirBatteryModel.sortForDisplay(allDevices)
             let contentView = NSHostingController(rootView: popover(fromDock: false, allDevice: allDevices))
             menuPopover.setValue(true, forKeyPath: "shouldHideAnchor")
             menuPopover.contentViewController = contentView
             menuPopover.behavior = .transient
             var bound = button.bounds
-            if getMenuBarHeight() == 24.0 { bound.origin.y -= 6 }
+            if #available(macOS 26.0, *) {
+                // The hidden anchor still takes room: without this the popover sat ~9.5 pt
+                // below the menu bar, versus ~2.5-3 pt for other Liquid Glass menu bar apps
+                // (measured on a notched MacBook Pro). Not yet checked on a 24 pt menu bar.
+                bound.origin.y -= 7
+            } else if getMenuBarHeight() == 24.0 { bound.origin.y -= 6 }
             menuPopover.show(relativeTo: bound, of: button, preferredEdge: .minY)
             //menuPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             menuPopover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
@@ -400,16 +450,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     @objc func handleURLEvent(_ event: NSAppleEventDescriptor, replyEvent: NSAppleEventDescriptor) {
         if let urlString = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
            let url = URL(string: urlString) {
-            if url.scheme == "airbattery"{
+            if url.scheme == AppIdentifiers.urlScheme {
                 switch url.host {
                 case "writedata" :
-                    print("Writing data to disk...")
-                    AirBatteryModel.writeData()
-                case "reloadwingets" :
-                    print("Reloading all widgets...")
-                    AirBatteryModel.writeData()
+                    Log.app.debug("URL command: write data")
+                    AirBatteryModel.writeData(force: true)
+                case "reloadwidgets", "reloadwingets" :  // the misspelled form was the original one
+                    Log.app.debug("URL command: reload widgets")
+                    AirBatteryModel.writeData(force: true)
                     WidgetCenter.shared.reloadAllTimelines()
-                default: print("Unknow command!")
+                default: Log.app.error("Unknown URL command: \(url.host ?? "", privacy: .public)")
                 }
             }
         }
@@ -482,59 +532,228 @@ public extension UserDefaults {
     }
 }
 
-func refeshPinnedBar(unpin: String? = nil) {
-    var pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
+/// Use a template image so the bar follows the menu bar's contrast, even on
+/// macOS 12 where SwiftUI.ImageRenderer is unavailable. Keep the percentage in AX.
+private func setPinnedLevel(_ button: NSStatusBarButton, device: Device) {
+    let level = min(100, max(0, device.batteryLevel))
+    let charging = device.isCharging != 0
+    let text = "\(level)\(charging ? "⚡︎" : "%")"
+    button.setAccessibilityLabel("\(device.deviceName) \(level)%\(charging ? " ⚡︎" : "")")
+    guard ud.bool(forKey: "pinnedBatteryBar") else {
+        button.title = text
+        return
+    }
+    let image = NSImage(size: NSSize(width: 25, height: 12), flipped: false) { _ in
+        NSColor.black.set()
+        let shell = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 21, height: 11), xRadius: 2.5, yRadius: 2.5)
+        shell.lineWidth = 1
+        shell.stroke()
+        NSBezierPath(roundedRect: NSRect(x: 23, y: 4, width: 1.5, height: 4), xRadius: 0.7, yRadius: 0.7).fill()
+        if level > 0 {
+            let width = max(1, round(CGFloat(level) * 0.18))
+            NSBezierPath(roundedRect: NSRect(x: 2, y: 2, width: width, height: 8), xRadius: 1, yRadius: 1).fill()
+        }
+        return true
+    }
+    image.isTemplate = true
+    let attachment = NSTextAttachment()
+    attachment.image = image
+    attachment.bounds = NSRect(x: 0, y: -2, width: 25, height: 12)
+    let title = NSMutableAttributedString(attachment: attachment)
+    if charging { title.append(NSAttributedString(string: "⚡︎")) }
+    button.attributedTitle = title
+}
+
+func refreshPinnedBar(unpin: String? = nil) {
+    var pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
     if pinnedList.isEmpty { return }
-    if let unpin = unpin { pinnedList.removeAll(where: { $0 == unpin }) }
+    if let unpin = unpin { pinnedList.removeAll(where: { DeviceIdentity.sameName($0, unpin) }) }
     var allDevices = AirBatteryModel.getAll()
     let ncFiles = getFiles(withExtension: "json", in: ncFolder)
     for ncFile in ncFiles { allDevices += AirBatteryModel.ncGetAll(url: ncFile) }
-    let pinnedDevices = allDevices.filter({ pinnedList.contains($0.deviceName) })
+    let pinnedDevices = allDevices.filter({ pinnedList.containsDeviceName($0.deviceName) })
     let deviceNames = pinnedDevices.map({ $0.deviceName })
     for device in pinnedDevices {
         if let index = pinnedItems.firstIndex(where: { $0.button?.toolTip == device.deviceName }) {
-            pinnedItems[index].button?.title = "\(device.batteryLevel)\(device.isCharging != 0  ? "⚡︎" : "%")"
+            if let button = pinnedItems[index].button {
+                // The icon was only set when the item was created: a device first seen with the
+                // generic Bluetooth icon kept it forever, while the popover showed the right one.
+                setPinnedIcon(button, device: device)
+                setPinnedLevel(button, device: device)
+            }
         } else {
             let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            statusItem.autosaveName = "AirBatteryPinned.\(device.deviceName)"
             if let button = statusItem.button {
-                let icon = getDeviceIcon(device)
-                let image = NSImage(named: icon)!.resized(to: NSSize(width: 17, height: 17))
-                image.isTemplate = true
-                button.image = image
-                button.title = "\(device.batteryLevel)\(device.isCharging != 0  ? "⚡︎" : "%")"
+                setPinnedIcon(button, device: device)
+                setPinnedLevel(button, device: device)
                 button.toolTip = device.deviceName
             }
             pinnedItems.append(statusItem)
         }
     }
-    let expItems = pinnedItems.filter({ !pinnedList.contains($0.button?.toolTip ?? "") || !deviceNames.contains($0.button?.toolTip ?? "") })
+    let expItems = pinnedItems.filter({ !pinnedList.containsDeviceName($0.button?.toolTip ?? "") || !deviceNames.contains($0.button?.toolTip ?? "") })
     let expNames = expItems.map({ $0.button?.toolTip ?? "" })
     DispatchQueue.main.async { for e in expItems { NSStatusBar.system.removeStatusItem(e) } }
     pinnedItems.removeAll{ expNames.contains($0.button?.toolTip ?? "") }
+    for name in expNames { pinnedIcons.removeValue(forKey: name) }
 }
 
-@discardableResult
-func ensureLoginItem(enabled: Bool) -> Bool {
-    let helperBundleIdentifier = "com.lihaoyun6.AirBatteryHelper"
-    if #available(macOS 13.0, *) {
-        do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-            return true
-        } catch {
-            NSLog("[AirBattery] SMAppService register/unregister failed: \(error.localizedDescription)")
-            return false
+func setPinnedIcon(_ button: NSStatusBarButton, device: Device) {
+    let icon = getDeviceIcon(device)
+    guard pinnedIcons[device.deviceName] != icon, let image = NSImage(named: icon) else { return }
+    let resized = image.resized(to: NSSize(width: 17, height: 17))
+    resized.isTemplate = true
+    button.image = resized
+    pinnedIcons[device.deviceName] = icon
+}
+
+/// Launch at login through the bundled helper (Contents/Library/LoginItems), the same
+/// registration as before, so existing users keep a single login item.
+enum LoginItem {
+    /// macOS 13+: the state macOS reports. macOS 12 has no API for it: the helper only runs
+    /// when the app was launched at login, which is the best available hint.
+    static var isEnabled: Bool {
+        if #available(macOS 13.0, *) {
+            return SMAppService.loginItem(identifier: AppIdentifiers.helper).status == .enabled
         }
-    } else {
-        let ok = SMLoginItemSetEnabled(helperBundleIdentifier as CFString, enabled)
-        if !ok { NSLog("[AirBattery] SMLoginItemSetEnabled failed for \(helperBundleIdentifier)") }
+        return NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == AppIdentifiers.helper }
+    }
+
+    @discardableResult
+    static func set(_ enabled: Bool) -> Bool {
+        if #available(macOS 13.0, *) {
+            let service = SMAppService.loginItem(identifier: AppIdentifiers.helper)
+            do {
+                if enabled { try service.register() } else { try service.unregister() }
+                return true
+            } catch {
+                Log.app.error("Login item \(enabled ? "register" : "unregister", privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                return false
+            }
+        }
+        let ok = SMLoginItemSetEnabled(AppIdentifiers.helper as CFString, enabled)
+        if !ok { Log.app.error("SMLoginItemSetEnabled failed for \(AppIdentifiers.helper, privacy: .public)") }
         return ok
     }
 }
 
-func registerDefaults() {
-    UserDefaults.standard.register(defaults: ["LaunchAtLogin": false])
+/// Periodic background work. It used to hang off the Dock icon's SwiftUI view (installed even
+/// in menu bar mode), and ran system_profiler on the main thread every 24 s.
+/// Intervals follow the Nearbility refresh interval read at launch, as before.
+final class Scheduler {
+    static let shared = Scheduler()
+    private var timers: [Timer] = []
+    private var defaultAlerts = LowBatteryPolicy()
+    private let dataQueue = DispatchQueue(label: "\(AppIdentifiers.app).data", qos: .utility)
+
+    func start() {
+        let interval = TimeInterval(60 * max(updateInterval, 1))
+        every(300) { batteryAlert() }
+        every(60) { self.checkDefaultAlerts() }
+        every(interval) {
+            if widgetInterval != -1 && AirBatteryModel.takeWidgetReloadNeeded() { WidgetCenter.shared.reloadAllTimelines() }
+        }
+        // system_profiler and the accessories (Magic and other Bluetooth): once per interval,
+        // at most 5 min apart so they never look offline ("Remove Offline Device" starts at
+        // 20 min, and the interval goes up to 99 min). Their levels move by 1% in hours, and a
+        // newly connected device is read right away (deviceIsConnected). It ran every
+        // 0.4 × interval, i.e. every 24 s by default.
+        every(min(interval, 300)) { self.refreshAccessories() }
+        // Widgets' data, written only when something shown changed (24 s by default), so it is
+        // fresh before each widget reload.
+        every(interval * 0.4) { self.dataQueue.async { AirBatteryModel.writeData() } }
+        every(interval + Double(Int(arc4random_uniform(19)) - 9)) { self.broadcastNearcast() }
+    }
+
+    private func every(_ seconds: TimeInterval, _ work: @escaping () -> Void) {
+        let timer = Timer(timeInterval: seconds, repeats: true) { _ in work() }
+        timer.tolerance = seconds / 10
+        RunLoop.main.add(timer, forMode: .common)
+        timers.append(timer)
+    }
+
+    /// Explicit rules (including a disabled low threshold) always win. Do not
+    /// forward new default notices over Nearcast or notify for blocked devices.
+    private func checkDefaultAlerts() {
+        guard ud.bool(forKey: "lowBatteryAlert") else {
+            defaultAlerts = LowBatteryPolicy()
+            return
+        }
+        let explicit = (ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []).map(\.name)
+        let muted = ud.stringArray(forKey: "mutedLowBatteryDevices") ?? []
+        let threshold = min(99, max(1, ud.object(forKey: "lowBatteryThreshold") as? Int ?? 20))
+        let now = Date().timeIntervalSince1970
+        for device in AirBatteryModel.getAll() where device.hasBattery && !device.isHidden {
+            let name = device.deviceName
+            let eligible = !device.isPaused && !explicit.containsDeviceName(name)
+                && !muted.containsDeviceName(name) && (lowPowerNoteDelay[name] ?? 0) <= now
+            let id = device.deviceID.isEmpty ? name : DeviceIdentity.normalizedID(device.deviceID)
+            if defaultAlerts.shouldAlert(id: id, level: device.batteryLevel, threshold: threshold,
+                                         charging: device.isCharging != 0 || device.acPowered, eligible: eligible) {
+                let message = String(format: "\"%@\" remaining battery %d%%".local, name, device.batteryLevel)
+                createNotification(title: "Low Battery".local, message: message)
+            }
+        }
+    }
+
+    private func refreshAccessories() {
+        // Serial queue: a slow system_profiler (after wake) can't pile up runs
+        dataQueue.async {
+            SPBluetoothDataModel.shared.refreshData(completion: { _ in
+                MagicBattery.shared.scanDevices()
+                AirBatteryModel.writeData()
+            }, error: {
+                AirBatteryModel.writeData()
+            })
+        }
+    }
+
+    private func broadcastNearcast() {
+        guard ud.bool(forKey: "nearCast") else { return }
+        netcastService.sendData()
+    }
 }
+
+extension Notification.Name {
+    /// Posted on the main thread after InternalBattery.status was read again.
+    static let internalBatteryChanged = Notification.Name("\(AppIdentifiers.app).internalBatteryChanged")
+}
+
+/// Reads the Mac's battery when macOS reports a change, instead of every second
+/// (AUDIT-2026-10-25, performance): power source changes (level, time left, charger),
+/// Low Power Mode, and wake from sleep. A slow timer is kept as a safety net.
+final class PowerSourceMonitor {
+    static let shared = PowerSourceMonitor()
+    private var source: CFRunLoopSource?
+    private var timer: Timer?
+
+    func start() {
+        guard source == nil else { return }
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        if let source = IOPSNotificationCreateRunLoopSource({ context in
+            guard let context else { return }
+            Log.app.debug("Power source changed")
+            Unmanaged<PowerSourceMonitor>.fromOpaque(context).takeUnretainedValue().refresh()
+        }, context)?.takeRetainedValue() {
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            self.source = source
+        } else {
+            Log.app.error("No power source notifications: falling back to the timer")
+        }
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.refresh() }
+        timer.tolerance = 10
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        refresh()
+    }
+
+    /// Main thread only (run loop source, observers and timer are all on it).
+    func refresh() {
+        InternalBattery.status = getPowerState()
+        NotificationCenter.default.post(name: .internalBatteryChanged, object: nil)
+    }
+}
+

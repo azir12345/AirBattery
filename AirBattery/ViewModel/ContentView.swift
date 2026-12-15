@@ -10,26 +10,6 @@ import WidgetKit
 import Combine
 //import UserNotifications
 
-/*let test_data: [CGFloat] = [99,80,80,73,70,60,59,51,30,30,25,25,19,18,17,15,12,10,10,9] // 示例数据
-struct BarChartView: View {
-    let data: [CGFloat] // 电量数据，取值范围 0 到 1
-    let barSpacing: CGFloat // 柱子之间的间距
-    let barWidth: CGFloat // 柱子宽度
-
-    var body: some View {
-        GeometryReader { geometry in
-            HStack(alignment: .bottom, spacing: barSpacing) { // 设置底部对齐
-                ForEach(0..<data.count, id: \.self) { index in
-                    let height = (data[index] * geometry.size.height)/100
-                    Capsule()
-                        .fill(Color(getPowerColor(Int(data[index]))))
-                        .frame(width: barWidth, height: height)
-                        .padding(.bottom, -barWidth / 2) // 设置底部平坦
-                }
-            }
-        }
-    }
-}*/
 
 class AppearanceMonitor: ObservableObject {
     @Published var isDarkMode: Bool = false
@@ -201,36 +181,6 @@ struct MultiBatteryView: View {
             darkMode = getDarkMode()
             NSApp.dockTile.display()
         }
-        .onReceive(alertTimer) {_ in batteryAlert() }
-        .onReceive(widgetViewTimer) {_ in
-            if widgetInterval != -1 { WidgetCenter.shared.reloadAllTimelines() }
-        }
-        .onReceive(dockTimer) {_ in IDeviceBattery.shared.scanDevices() }
-        .onReceive(widgetDataTimer) {_ in
-            SPBluetoothDataModel.shared.refeshData (completion: { result in
-                DispatchQueue.global(qos: .background).async {
-                    MagicBattery.shared.scanDevices()
-                    AirBatteryModel.writeData()
-                }
-            }, error: {
-                AirBatteryModel.writeData()
-            })
-        }
-        .onReceive(nearCastTimer) {_ in
-            if nearCast && ncGroupID != ""{
-                var allDevices = AirBatteryModel.getAll()
-                allDevices.insert(ib2ab(InternalBattery.status), at: 0)
-                do {
-                    let jsonData = try JSONEncoder().encode(allDevices)
-                    guard let jsonString = String(data: jsonData, encoding: .utf8) else { return }
-                    guard let data = encryptString(jsonString, password: ncGroupID) else { return }
-                    let message = NCMessage(id: String(ncGroupID.prefix(15)), sender: systemUUID ?? deviceName, command: "", content: data)
-                    netcastService.sendMessage(message)
-                } catch {
-                    print("Write JSON error：\(error)")
-                }
-            }
-        }
         .onReceive(dockTimer) { t in
             if showOn == "both" || showOn == "dock" {
                 var list = AirBatteryModel.getAll()
@@ -241,6 +191,7 @@ struct MultiBatteryView: View {
                 
                 if !carouselMode { rollCount = 1 }
                 if ibStatus.hasBattery && showThisMac != "hidden" { list.insert(ib2ab(ibStatus), at: 0) }
+                list = AirBatteryModel.sortForDisplay(list)
                 
                 batteryList = sliceList(data: list, length: 4, count: rollCount)
                 if batteryList == []{
@@ -258,8 +209,62 @@ struct MultiBatteryView: View {
     }
 }
 
+/// Corner geometry of the device lists. From macOS 26 (Liquid Glass) the system popover
+/// has large rounded corners, and the lists inside must follow them concentrically:
+/// inner radius = outer radius - inset. Before macOS 26 the original look is kept.
+enum ListMetrics {
+    static var liquidGlass: Bool {
+        if #available(macOS 26.0, *) { return true }
+        return false
+    }
+    /// Corner radius of the system NSPopover on macOS 26/27, measured on screenshots.
+    static let popoverCornerRadius: CGFloat = 18
+    /// Horizontal distance between the popover edge and the list background.
+    static let listInset: CGFloat = 5
+    static var listCornerRadius: CGFloat { liquidGlass ? popoverCornerRadius - listInset : 4 }
+    /// Rows sit 1 pt inside the list background.
+    static var rowCornerRadius: CGFloat { liquidGlass ? listCornerRadius - 1 : 2.9 }
+    // Toolbar buttons (14 pt circles) are centered on the center of the popover's corner
+    // arc, 18 pt from both edges, so they follow the corner instead of poking into it.
+    // Values measured on screenshots: the popover adds ~2.5 pt above the content.
+    static var headerTopSpacing: CGFloat { liquidGlass ? 12.25 : 8.5 }
+    /// The Dock window draws its own glass, without the popover's extra 2.5 pt on top.
+    static var dockHeaderTopSpacing: CGFloat { headerTopSpacing + 2.5 }
+    static var headerSidePadding: CGFloat { liquidGlass ? 11.5 : 5 }
+    /// Space under the list, so its bottom corners are concentric with the window's
+    /// (same 5 pt gap as on the sides; the list background overhangs the rows by 1 pt).
+    /// The system popover hides about 2 pt of it under its bottom edge (measured on screenshots).
+    static var bottomSpacing: CGFloat { liquidGlass ? 9 : 8.5 }
+    /// Same for the Dock window: its NSGlassEffectView also hides about 2 pt at the bottom.
+    static let dockBottomSpacing: CGFloat = 8
+}
+
+extension View {
+    /// Background of a device list: a thin bordered box before macOS 26, a filled card
+    /// with corners concentric with the popover from macOS 26.
+    @ViewBuilder
+    func deviceListBackground() -> some View {
+        if ListMetrics.liquidGlass {
+            self.background(
+                RoundedRectangle(cornerRadius: ListMetrics.listCornerRadius, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+                    .padding(.vertical, -1)
+                    .padding(.horizontal, ListMetrics.listInset)
+            )
+        } else {
+            self.overlay(
+                RoundedRectangle(cornerRadius: ListMetrics.listCornerRadius, style: .continuous)
+                    .strokeBorder(Color.secondary, lineWidth: 1)
+                    .padding(.vertical, -1)
+                    .padding(.horizontal, ListMetrics.listInset)
+                    .opacity(0.23)
+            )
+        }
+    }
+}
+
 struct BlurView: NSViewRepresentable {
-    
+
     private let material: NSVisualEffectView.Material
     
     init(material: NSVisualEffectView.Material) {
@@ -279,16 +284,71 @@ struct BlurView: NSViewRepresentable {
     }
 }
 
+// One menu in the original copy button’s slot, even when the row also has
+// alert, pin and hide buttons. Capture the device, not an index into a live list.
+private struct DeviceActionsMenu: View {
+    let device: Device
+    @Binding var mutedNames: [String]
+    @State private var copied = false
+
+    private var muted: Bool { mutedNames.containsDeviceName(device.deviceName) }
+
+    var body: some View {
+        Menu {
+            Button("Copy Device Name") { copy(device.deviceName) }
+            if !device.deviceID.isEmpty && device.deviceID != "@MacInternalBattery" {
+                Button("Copy Device ID") { copy(device.deviceID) }
+            }
+            Divider()
+            if muted {
+                Button("Unmute Low Battery Alerts") { setMuted(false) }
+            } else {
+                Button("Mute Low Battery Alerts") { setMuted(true) }
+            }
+        } label: {
+            Image(systemName: copied ? "checkmark.circle" : "ellipsis.circle")
+                .font(.system(size: 16))
+                .foregroundColor(copied ? .accentColor : .secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: 18, height: 18)
+        .accessibilityLabel("More")
+        .help(copied ? "Copied".local : "More".local)
+    }
+
+    private func copy(_ text: String) {
+        copyToClipboard(text)
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+    }
+
+    private func setMuted(_ mute: Bool) {
+        var names = ud.stringArray(forKey: "mutedLowBatteryDevices") ?? []
+        names.removeAll { DeviceIdentity.sameName($0, device.deviceName) }
+        if mute { names.append(device.deviceName) }
+        ud.set(names, forKey: "mutedLowBatteryDevices")
+        mutedNames = names
+    }
+}
+
 struct popover: View {
     var fromDock: Bool = false
     var allDevice: [Device]
 
+    init(fromDock: Bool = false, allDevice: [Device]) {
+        self.fromDock = fromDock
+        self.allDevice = allDevice
+        // Filled in now, not only in onAppear, so the view can be measured before it is shown
+        _allDevices = State(initialValue: allDevice)
+    }
+
     @AppStorage("nearCast") var nearCast = false
     
     @State private var allDevices = [Device]()
+    @State private var mutedNames = ud.stringArray(forKey: "mutedLowBatteryDevices") ?? []
     @State private var hiddenDevices = AirBatteryModel.getBlackList()
     @State private var overReloadButton = false
-    @State private var overCopyButton = false
     @State private var overHideButton = false
     @State private var overAlertButton = false
     @State private var overPinButton = false
@@ -302,16 +362,17 @@ struct popover: View {
     @State private var hidden = [Int]()
     @State private var hidden2 = [Int]()
     @State private var alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
-    @State private var pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
+    @State private var pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
     @State private var allNearcast = getFiles(withExtension: "json", in: ncFolder)
     
     var body: some View {
         ZStack{
-            if fromDock { Color.clear.background(BlurView(material: .menu)) }
+            // From macOS 26 the Dock window is an NSGlassEffectView (see applicationShouldHandleReopen)
+            if fromDock && !ListMetrics.liquidGlass { Color.clear.background(BlurView(material: .menu)) }
             VStack(spacing: 0){
-                if !fromDock {
+                if !fromDock || ListMetrics.liquidGlass {
                     Color.clear
-                        .frame(height: 8.5)
+                        .frame(height: fromDock ? ListMetrics.dockHeaderTopSpacing : ListMetrics.headerTopSpacing)
                         .onHover { hovering in
                             if hovering {
                                 overStack = -1
@@ -383,7 +444,7 @@ struct popover: View {
                     Spacer()
                     if nearCast {
                         Button(action: {
-                            netcastService.refeshAll()
+                            netcastService.refreshAll()
                             if fromDock {
                                 dockWindow.orderOut(nil)
                             } else {
@@ -391,6 +452,7 @@ struct popover: View {
                                     allDevices = AirBatteryModel.getAll()
                                     let ibStatus = InternalBattery.status
                                     if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+                                    allDevices = AirBatteryModel.sortForDisplay(allDevices)
                                     allNearcast = getFiles(withExtension: "json", in: ncFolder)
                                 }
                             }
@@ -407,7 +469,7 @@ struct popover: View {
                     }
                 }
                 .offset(y: -3.5)
-                .padding(.horizontal, 5)
+                .padding(.horizontal, fromDock && !ListMetrics.liquidGlass ? 5 : ListMetrics.headerSidePadding)
                 .onHover{ hovering in (overStack, overStack2) = (-1, -1) }
                 VStack(alignment:.leading,spacing: 0) {
                     if allDevices.count < 1 && hiddenDevices.count < 1{
@@ -470,12 +532,13 @@ struct popover: View {
                                             .foregroundColor(.blackWhite)
                                             .frame(height: 24, alignment: .center)
                                         Spacer().frame(width: 0.5)
-                                        if alertList.map({$0.name}).contains(allDevices[index].deviceName) {
-                                            Image(systemName: "bell.fill")
+                                        let muted = mutedNames.containsDeviceName(allDevices[index].deviceName)
+                                        if muted || alertList.map({$0.name}).containsDeviceName(allDevices[index].deviceName) {
+                                            Image(systemName: muted ? "bell.slash.fill" : "bell.fill")
                                                 .font(.system(size: 10))
                                                 .foregroundColor(.blackWhite)
                                         }
-                                        if pinnedList.contains(allDevices[index].deviceName) {
+                                        if pinnedList.containsDeviceName(allDevices[index].deviceName) {
                                             Image(systemName: "pin.fill")
                                                 .font(.system(size: 10))
                                                 .foregroundColor(.blackWhite)
@@ -495,17 +558,17 @@ struct popover: View {
                                                         .foregroundColor(.secondary)
                                                 } else {
                                                     if allDevices[index].realUpdate != 0.0 {
-                                                        Text("\(Int((Date().timeIntervalSince1970 - allDevices[index].realUpdate) / 60))"+" mins ago".local)
+                                                        Text(String(format: "%d mins ago".local, Int((Date().timeIntervalSince1970 - allDevices[index].realUpdate) / 60)))
                                                             .font(.system(size: 11, weight: .medium))
                                                             .foregroundColor(.secondary)
                                                     } else {
-                                                        Text("\(Int((Date().timeIntervalSince1970 - allDevices[index].lastUpdate) / 60))"+" mins ago".local)
+                                                        Text(String(format: "%d mins ago".local, Int((Date().timeIntervalSince1970 - allDevices[index].lastUpdate) / 60)))
                                                             .font(.system(size: 11, weight: .medium))
                                                             .foregroundColor(.secondary)
                                                     }
                                                 }
                                                 Spacer().frame(width: 1)
-                                                if !alertList.map({$0.name}).contains(allDevices[index].deviceName) {
+                                                if !alertList.map({$0.name}).containsDeviceName(allDevices[index].deviceName) {
                                                     Button(action: {
                                                         let alert = btAlert(name: allDevices[index].deviceName,
                                                                                     full: 80, fullOn: true, fullSound: true,
@@ -527,11 +590,11 @@ struct popover: View {
                                                 } else {
                                                     Button(action: {
                                                         alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
-                                                        if let alert = alertList.first(where: {$0.name == allDevices[index].deviceName}) {
+                                                        if let alert = alertList.first(where: { DeviceIdentity.sameName($0.name, allDevices[index].deviceName) }) {
                                                             let alertWindowController = AlertWindowController()
                                                             alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(allDevices[index]), onConfirm: { newAlert in
                                                                 alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
-                                                                alertList.removeAll {$0.name == allDevices[index].deviceName}
+                                                                alertList.removeAll(where: { DeviceIdentity.sameName($0.name, allDevices[index].deviceName) })
                                                                 alertList.append(newAlert)
                                                                 ud.set(object: alertList, forKey: "alertList")
                                                             }, onCancel: {})
@@ -546,12 +609,12 @@ struct popover: View {
                                                     .onHover{ hovering in overAlertButton = hovering }
                                                 }
                                                 if allDevices[index].deviceID != "@MacInternalBattery" {
-                                                    if !pinnedList.contains(allDevices[index].deviceName) {
+                                                    if !pinnedList.containsDeviceName(allDevices[index].deviceName) {
                                                         Button(action: {
-                                                            pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
+                                                            pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
                                                             pinnedList.append(allDevices[index].deviceName)
                                                             ud.set(pinnedList, forKey: "pinnedList")
-                                                            refeshPinnedBar()
+                                                            refreshPinnedBar()
                                                         }, label: {
                                                             Image("pin.circle")
                                                                 .resizable().scaledToFit()
@@ -562,9 +625,9 @@ struct popover: View {
                                                         .onHover{ hovering in overPinButton = hovering }
                                                     } else {
                                                         Button(action: {
-                                                            pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
-                                                            pinnedList.removeAll(where:  { $0 == allDevices[index].deviceName })
-                                                            refeshPinnedBar(unpin: allDevices[index].deviceName)
+                                                            pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
+                                                            pinnedList.removeAll(where: { DeviceIdentity.sameName($0, allDevices[index].deviceName) })
+                                                            refreshPinnedBar(unpin: allDevices[index].deviceName)
                                                             ud.set(pinnedList, forKey: "pinnedList")
                                                         }, label: {
                                                             Image("pin.circle.fill")
@@ -576,33 +639,17 @@ struct popover: View {
                                                         .onHover{ hovering in overPinButton = hovering }
                                                     }
                                                 }
-                                                if #available(macOS 14, *) {
-                                                    Button(action: {
-                                                        copyToClipboard(allDevices[index].deviceName)
-                                                        DispatchQueue.main.async {
-                                                            _ = createAlert(title: "Device Name Copied".local,
-                                                                            message: String(format: "Device name \"%@\" has been copied to the clipboard.".local, allDevices[index].deviceName),
-                                                                            button1: "OK".local).runModal()
-                                                        }
-                                                    }, label: {
-                                                        Image("list.clipboard.fill.circle")
-                                                            .resizable().scaledToFit()
-                                                            .frame(width: 18, height: 18, alignment: .center)
-                                                            .foregroundColor(overCopyButton ? .accentColor : .secondary)
-                                                    })
-                                                    .buttonStyle(PlainButtonStyle())
-                                                    .onHover{ hovering in overCopyButton = hovering }
-                                                }
+                                                DeviceActionsMenu(device: allDevices[index], mutedNames: $mutedNames)
                                                 
                                                 if allDevices[index].deviceID != "@MacInternalBattery" {
                                                     Button(action: {
                                                         hidden.append(index)
-                                                        var blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
+                                                        var blackList = (ud.stringArray(forKey: "blackList") ?? [])
                                                         blackList.append(allDevices[index].deviceName)
                                                         ud.set(blackList, forKey: "blackList")
-                                                        let pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
-                                                        if pinnedList.contains(allDevices[index].deviceName){
-                                                            refeshPinnedBar()
+                                                        let pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
+                                                        if pinnedList.containsDeviceName(allDevices[index].deviceName){
+                                                            refreshPinnedBar()
                                                         }
                                                     }, label: {
                                                         Image("eye.slash.circle")
@@ -626,86 +673,12 @@ struct popover: View {
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 10)
                                 .background(overStack == index ? Color.blackWhite.opacity(0.15) : .clear)//.cornerRadius(4)
-                                .clipShape(RoundedCornersShape(radius: 2.9, corners: index == allDevices.count - (hiddenDevices.count > 0 ? 0 : 1) ? [.bottomLeft, .bottomRight] : (index == 0 ? [.topLeft, .topRight] : [])))
+                                .clipShape(RoundedCornersShape(radius: ListMetrics.rowCornerRadius, corners: index == allDevices.count - (hiddenDevices.count > 0 ? 0 : 1) ? [.bottomLeft, .bottomRight] : (index == 0 ? [.topLeft, .topRight] : [])))
                                 .onHover{ hovering in
                                     overStack2 = -1
                                     overStackNC = -1
                                     if overStack != index { overStack = index }
                                 }
-                                /*.contextMenu{
-                                    if nearCast && ["Trackpad", "Keyboard", "Mouse", "MMouse"].contains(allDevices[index].deviceType) {
-                                        Section(header: Text("Transmit to...").textCase(nil)) {
-                                            Divider()
-                                            ForEach(netcastService.transceiver.availablePeers, id: \.self) { peer in
-                                                Button (action:{
-                                                    createNotification(title: "Transmitting".local,
-                                                                       message: String(format: "%@ -> %@".local, allDevices[index].deviceName, peer.name),
-                                                                       interval: 1)
-                                                    if fromDock {
-                                                        dockWindow.orderOut(nil)
-                                                    } else {
-                                                        menuPopover.performClose(nil)
-                                                    }
-                                                    DispatchQueue.global(qos: .background).async {
-                                                        let ret = BTTool.disconnect(mac: allDevices[index].deviceID)
-                                                        if ret {
-                                                            netcastService.transDevice(device: allDevices[index], to: peer.name)
-                                                        } else {
-                                                            createNotification(title: "Transmission Failed".local,
-                                                                               message: String(format: "Failed to disconnect %@!".local, allDevices[index].deviceName))
-                                                        }
-                                                    }
-                                                }, label:{ Text(peer.name)})
-                                            }
-                                            if netcastService.transceiver.availablePeers.isEmpty { Text("No Available Peers".local) }
-                                        }
-                                    }
-                                    if allDevices[index].deviceID != "@MacInternalBattery" {
-                                        if !pinnedList.contains(allDevices[index].deviceName) {
-                                            Button(action: {
-                                                pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
-                                                pinnedList.append(allDevices[index].deviceName)
-                                                ud.set(pinnedList, forKey: "pinnedList")
-                                                refeshPinnedBar()
-                                            }) {
-                                                Label("Pin to Menu Bar", systemImage: "")
-                                            }
-                                        } else {
-                                            Button(action: {
-                                                pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
-                                                pinnedList.removeAll { $0 == allDevices[index].deviceName }
-                                                ud.set(pinnedList, forKey: "pinnedList")
-                                                refeshPinnedBar()
-                                            }) {
-                                                Label("Unpin This Device", systemImage: "")
-                                            }
-                                        }
-                                        Divider()
-                                        Menu(content: {
-                                        }, label: {
-                                            Label("Transfer to...", systemImage: "")
-                                        })
-                                        Divider()
-                                        if #available(macOS 14, *) {
-                                            Button(action: {
-                                                copyToClipboard(allDevices[index].deviceName)
-                                                _ = createAlert(title: "Device Name Copied".local,
-                                                                message: String(format: "Device name: \"%@\" has been copied to the clipboard.".local, allDevices[index].deviceName),
-                                                                button1: "OK".local).runModal()
-                                            }) {
-                                                Label("Copy Device Name", systemImage: "")
-                                            }
-                                        }
-                                        Button(action: {
-                                            hidden.append(index)
-                                            var blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
-                                            blackList.append(allDevices[index].deviceName)
-                                            ud.set(blackList, forKey: "blackList")
-                                        }) {
-                                            Label("Hide From List", systemImage: "")
-                                        }
-                                    }
-                                }*/
                             }
                             if index != allDevices.count-1 { Divider() }
                         }
@@ -729,12 +702,12 @@ struct popover: View {
                                 if !hidden2.contains(index){
                                     Button(action: {
                                         hidden2.append(index)
-                                        var blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
-                                        blackList.removeAll { $0 == hiddenDevices[index].deviceName }
+                                        var blackList = (ud.stringArray(forKey: "blackList") ?? [])
+                                        blackList.removeAll(where: { DeviceIdentity.sameName($0, hiddenDevices[index].deviceName) })
                                         ud.set(blackList, forKey: "blackList")
-                                        let pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
-                                        if pinnedList.contains(hiddenDevices[index].deviceName){
-                                            refeshPinnedBar()
+                                        let pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
+                                        if pinnedList.containsDeviceName(hiddenDevices[index].deviceName){
+                                            refreshPinnedBar()
                                         }
                                     }, label: {
                                         Image(getDeviceIcon(hiddenDevices[index]))
@@ -762,19 +735,13 @@ struct popover: View {
                     }
                 }
                 .padding(.horizontal, 6)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(Color.secondary, lineWidth: 1)
-                        .padding(.vertical, -1)
-                        .padding(.horizontal, 5)
-                        .opacity(0.23)
-                )
+                .deviceListBackground()
                 .offset(y: 2.5)
                 if nearCast {
                     ForEach(allNearcast.indices, id: \.self) { index in
                         let devices = AirBatteryModel.ncGetAll(url: allNearcast[index])
                         if devices.count != 0 {
-                            nearcastView(devices: devices, mainIndex: index, overStackNC: $overStackNC)
+                            nearcastView(devices: devices, mainIndex: index, overStackNC: $overStackNC, mutedNames: $mutedNames)
                                 .onHover{ hovering in
                                     overStack = -1
                                     overStack2 = -1
@@ -782,9 +749,9 @@ struct popover: View {
                         }
                     }
                 }
-                if !fromDock {
+                if !fromDock || ListMetrics.liquidGlass {
                     Color.clear
-                        .frame(height: 8.5)
+                        .frame(height: fromDock ? ListMetrics.dockBottomSpacing : ListMetrics.bottomSpacing)
                         .onHover { hovering in
                             if hovering {
                                 overStack = -1
@@ -796,7 +763,10 @@ struct popover: View {
             }
         }
         .frame(width: 352)
-        .onAppear { allDevices = allDevice }
+        .onAppear {
+            allDevices = allDevice
+            mutedNames = ud.stringArray(forKey: "mutedLowBatteryDevices") ?? []
+        }
         .onReceive(mainTimer) { t in
             if !fromDock && menuPopover.isShown {
                 allDevices = AirBatteryModel.getAll()
@@ -805,6 +775,7 @@ struct popover: View {
                 hidden2 = [Int]()
                 let ibStatus = InternalBattery.status
                 if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
+                allDevices = AirBatteryModel.sortForDisplay(allDevices)
                 if nearCast { allNearcast = getFiles(withExtension: "json", in: ncFolder) }
             }
         }
@@ -815,12 +786,12 @@ struct nearcastView: View {
     var devices: [Device]
     var mainIndex: Int
     @Binding var overStackNC: Int
+    @Binding var mutedNames: [String]
     @State private var overStack = -1
-    @State private var overCopyButton = false
     @State private var overAlertButton = false
     @State private var overPinButton = false
     @State private var alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
-    @State private var pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
+    @State private var pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
     
     var body: some View {
         Spacer().frame(height: 8)
@@ -840,12 +811,13 @@ struct nearcastView: View {
                                 .frame(height: 24, alignment: .center)
                                 .padding(.horizontal, 7)
                             Spacer().frame(width: 0.5)
-                            if alertList.map({$0.name}).contains(devices[index].deviceName) {
-                                Image(systemName: "bell.fill")
+                            let muted = mutedNames.containsDeviceName(devices[index].deviceName)
+                            if muted || alertList.map({$0.name}).containsDeviceName(devices[index].deviceName) {
+                                Image(systemName: muted ? "bell.slash.fill" : "bell.fill")
                                     .font(.system(size: 10))
                                     .foregroundColor(.blackWhite)
                             }
-                            if pinnedList.contains(devices[index].deviceName) {
+                            if pinnedList.containsDeviceName(devices[index].deviceName) {
                                 Image(systemName: "pin.fill")
                                     .font(.system(size: 10))
                                     .foregroundColor(.blackWhite)
@@ -855,11 +827,11 @@ struct nearcastView: View {
                         if overStackNC == mainIndex && overStack == index {
                             Spacer()
                             HStack(spacing: 3) {
-                                Text("\(Int((Date().timeIntervalSince1970 - devices[index].lastUpdate) / 60))"+" mins ago".local)
+                                Text(String(format: "%d mins ago".local, Int((Date().timeIntervalSince1970 - devices[index].lastUpdate) / 60)))
                                     .font(.system(size: 11))
                                 if devices[index].hasBattery {
                                     Spacer().frame(width: 1)
-                                    if !alertList.map({$0.name}).contains(devices[index].deviceName) {
+                                    if !alertList.map({$0.name}).containsDeviceName(devices[index].deviceName) {
                                         Button(action: {
                                             let alert = btAlert(name: devices[index].deviceName,
                                                                 full: 80, fullOn: true, fullSound: true,
@@ -881,11 +853,11 @@ struct nearcastView: View {
                                     } else {
                                         Button(action: {
                                             alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
-                                            if let alert = alertList.first(where: {$0.name == devices[index].deviceName}) {
+                                            if let alert = alertList.first(where: { DeviceIdentity.sameName($0.name, devices[index].deviceName) }) {
                                                 let alertWindowController = AlertWindowController()
                                                 alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(devices[index]), onConfirm: { newAlert in
                                                     alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
-                                                    alertList.removeAll(where: {$0.name == devices[index].deviceName})
+                                                    alertList.removeAll(where: { DeviceIdentity.sameName($0.name, devices[index].deviceName) })
                                                     alertList.append(newAlert)
                                                     ud.set(object: alertList, forKey: "alertList")
                                                 }, onCancel: {})
@@ -899,12 +871,12 @@ struct nearcastView: View {
                                         .buttonStyle(PlainButtonStyle())
                                         .onHover{ hovering in overAlertButton = hovering }
                                     }
-                                    if !pinnedList.contains(devices[index].deviceName) {
+                                    if !pinnedList.containsDeviceName(devices[index].deviceName) {
                                         Button(action: {
-                                            pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
+                                            pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
                                             pinnedList.append(devices[index].deviceName)
                                             ud.set(pinnedList, forKey: "pinnedList")
-                                            refeshPinnedBar()
+                                            refreshPinnedBar()
                                         }, label: {
                                             Image("pin.circle")
                                                 .resizable().scaledToFit()
@@ -915,10 +887,10 @@ struct nearcastView: View {
                                         .onHover{ hovering in overPinButton = hovering }
                                     } else {
                                         Button(action: {
-                                            pinnedList = (ud.object(forKey: "pinnedList") ?? []) as! [String]
-                                            pinnedList.removeAll { $0 == devices[index].deviceName }
+                                            pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
+                                            pinnedList.removeAll(where: { DeviceIdentity.sameName($0, devices[index].deviceName) })
                                             ud.set(pinnedList, forKey: "pinnedList")
-                                            refeshPinnedBar()
+                                            refreshPinnedBar()
                                         }, label: {
                                             Image("pin.circle.fill")
                                                 .resizable().scaledToFit()
@@ -928,21 +900,7 @@ struct nearcastView: View {
                                         .buttonStyle(PlainButtonStyle())
                                         .onHover{ hovering in overPinButton = hovering }
                                     }
-                                    if #available(macOS 14, *) {
-                                        Button(action: {
-                                            copyToClipboard(devices[index].deviceName)
-                                            _ = createAlert(title: "Device Name Copied".local,
-                                                            message: String(format: "Device name \"%@\" has been copied to the clipboard.".local, devices[index].deviceName),
-                                                            button1: "OK".local).runModal()
-                                        }, label: {
-                                            Image("list.clipboard.fill.circle")
-                                                .resizable().scaledToFit()
-                                                .frame(width: 18, height: 18, alignment: .center)
-                                                .foregroundColor(overCopyButton ? .accentColor : .secondary)
-                                        })
-                                        .buttonStyle(PlainButtonStyle())
-                                        .onHover{ hovering in overCopyButton = hovering }
-                                    }
+                                    DeviceActionsMenu(device: devices[index], mutedNames: $mutedNames)
                                 }
                             }
                         } else {
@@ -958,22 +916,17 @@ struct nearcastView: View {
                     }
                     .padding(.vertical, 6)
                     .padding(.horizontal, 10)
-                    .onHover{ hovering in overStack = index }
+                    // Clear the highlight when the cursor leaves (upstream #159).
+                    .onHover{ hovering in overStack = hovering ? index : -1 }
                 }
                 .background((overStackNC == mainIndex && overStack == index) ? Color.blackWhite.opacity(0.15) : .clear)
-                .clipShape(RoundedCornersShape(radius: 2.9, corners: index == devices.count - 1 ? [.bottomLeft, .bottomRight] : (index == 0 ? [.topLeft, .topRight] : [])))
+                .clipShape(RoundedCornersShape(radius: ListMetrics.rowCornerRadius, corners: index == devices.count - 1 ? [.bottomLeft, .bottomRight] : (index == 0 ? [.topLeft, .topRight] : [])))
                 if index != devices.count-1 { Divider() }
             }
         }
-        .onHover{ hovering in overStackNC = mainIndex }
+        .onHover{ hovering in overStackNC = hovering ? mainIndex : -1 }
         .padding(.horizontal, 6)
-        .overlay(
-            RoundedRectangle(cornerRadius: 4)
-                .strokeBorder(Color.secondary, lineWidth: 1)
-                .padding(.vertical, -1)
-                .padding(.horizontal, 5)
-                .opacity(0.23)
-        )
+        .deviceListBackground()
         .offset(y: 2.5)
     }
 
@@ -981,19 +934,36 @@ struct nearcastView: View {
 
 func openAboutPanel() {
     NSApp.activate(ignoringOtherApps: true)
-    NSApp.orderFrontStandardAboutPanel(nil)
+    // Use the display name, so the panel matches the name shown in Finder.
+    let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "AirBattery Plus"
+    NSApp.orderFrontStandardAboutPanel(options: [.applicationName: name])
 }
 
-func openSettingPanel() {
+func openSettingPanel(retry: Bool = true) {
     dockWindow.orderOut(nil)
     NSApp.activate(ignoringOtherApps: true)
     if #available(macOS 14, *) {
-        NSApp.mainMenu?.items.first?.submenu?.item(at: 2)?.performAction()
+        // The app menu's Settings item (⌘,), found by its shortcut: the fixed item(at: 2) could
+        // hit another item, e.g. before the menu was complete on a first launch, and nothing
+        // opened (upstream #175). Not there yet: try again once, a moment later.
+        if let item = settingsMenuItem() {
+            item.performAction()
+        } else if retry {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openSettingPanel(retry: false) }
+        } else {
+            Log.app.error("Settings menu item not found")
+        }
     }else if #available(macOS 13, *) {
         NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
     } else {
         NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
     }
+}
+
+private func settingsMenuItem() -> NSMenuItem? {
+    guard let appMenu = NSApp.mainMenu?.items.first?.submenu else { return nil }
+    return appMenu.items.first { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask.contains(.command) }
+        ?? appMenu.items.first { $0.action.map(NSStringFromSelector)?.contains("Settings") == true }
 }
 
 func findNSSplitVIew(view: NSView?) -> NSSplitView? {

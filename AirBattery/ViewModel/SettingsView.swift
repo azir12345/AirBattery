@@ -44,26 +44,46 @@ struct SettingsView: View {
             .padding(.top, 9)
         }
         .frame(width: 600, height: 440)
-        .navigationTitle("AirBattery Settings")
+        .navigationTitle("AirBattery Plus Settings")
+    }
+}
+
+// The settings window has a fixed height. Keep every option reachable with the
+// additional controls visible, including the longer translated labels.
+private struct ScrollableSettingsForm<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            SForm(noSpacer: true) { content() }
+        }
     }
 }
 
 struct GeneralView: View {
+    @AppStorage("lowBatteryAlert") private var lowBatteryAlert = false
+    @AppStorage("lowBatteryThreshold") private var lowBatteryThreshold = 20
     @AppStorage("showOn") var showOn = "sbar"
     @AppStorage("launchAtLogin") var launchAtLogin = false
     @AppStorage("showDebug") var showDebug: Bool = false
     @State private var debugCount: Int = 0
     @State private var cltInstalled: Bool = false
-    
+    /// Checked each time the page appears: reading it in `body` kept the value from the first
+    /// display of the window.
+    @State private var updateBlocker: UpdateBlocker?
+
     var body: some View {
-        SForm {
+        ScrollableSettingsForm {
             SGroupBox(label: "Startup") {
                 SToggle("Launch at Login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { newValue in
-                        SMLoginItemSetEnabled("com.lihaoyun6.AirBatteryHelper" as CFString, newValue)
+                        // Show what macOS actually did, e.g. if the user refused it
+                        if !LoginItem.set(newValue) || LoginItem.isEnabled != newValue {
+                            DispatchQueue.main.async { launchAtLogin = LoginItem.isEnabled }
+                        }
                     }
                 Divider().opacity(0.5)
-                SPicker("Show AirBattery", selection: $showOn) {
+                SPicker("Show AirBattery Plus", selection: $showOn) {
                     Text("Dock").tag("dock")
                     Text("Menu Bar").tag("sbar")
                     Text("Both").tag("both")
@@ -88,13 +108,14 @@ struct GeneralView: View {
                         NSApp.setActivationPolicy(.accessory)
                     }
                     if newValue == "dock" || newValue == "both" {
-                        _ = createAlert(title: "AirBattery Tips".local, message: "Displaying AirBattery on the Dock will consume more power, it is better to use Menu Bar mode or Widgets.".local, button1: "OK").runModal()
+                        // After the change: macOS 27 suppresses runModal inside onChange
+                        DispatchQueue.main.async { _ = createAlert(title: "AirBattery Plus Tips".local, message: "Displaying AirBattery Plus on the Dock will consume more power, it is better to use Menu Bar mode or Widgets.".local, button1: "OK").runModal() }
                     }
                 }
             }
             SGroupBox {
                 SButton("Command Line Tool", buttonTitle: cltInstalled ? "Uninstall" : "Install",
-                        tips: "After installation, you can run \"airbattery\" in yor terminal to list all devices.") {
+                        tips: "After installation, you can run \"abtp\" in your terminal to list all devices.") {
                     if cltInstalled {
                         CommandLineTool.uninstall { updateCTL() }
                     } else {
@@ -102,11 +123,33 @@ struct GeneralView: View {
                     }
                 }.onAppear { cltInstalled = CommandLineTool.isInstalled() }
             }.padding(.top, -20)
-            SGroupBox(label: "Update") { UpdaterSettingsView(updater: updaterController.updater) }
+            SGroupBox(label: "Low Battery Alerts") {
+                SToggle("Use a default alert", isOn: $lowBatteryAlert,
+                        tips: "Individual device alerts take priority. Use the device’s More menu to mute low battery alerts without changing full charge alerts.")
+                    .onChange(of: lowBatteryAlert) { enabled in
+                        if enabled { warnIfNotificationsAreOff() }
+                    }
+                if lowBatteryAlert {
+                    Divider().opacity(0.5)
+                    SSteper("Battery threshold (%)", value: $lowBatteryThreshold, min: 1, max: 99)
+                }
+            }
+            if updatesEnabled {
+                SGroupBox(label: "Update") {
+                    UpdaterSettingsView(updater: updaterController.updater)
+                    if let blocker = updateBlocker { UpdateBlockerNotice(blocker: blocker) }
+                }
+                .onAppear { updateBlocker = UpdateBlocker.current }
+                .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+                    updateBlocker = UpdateBlocker.current
+                }
+            }
             VStack(spacing: 8) {
-                CheckForUpdatesView(updater: updaterController.updater)
+                if updatesEnabled {
+                    CheckForUpdatesView(updater: updaterController.updater)
+                }
                 if let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
-                    Text("AirBattery v\(appVersion)")
+                    Text("AirBattery Plus v\(appVersion)")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                         .onTapGesture {
@@ -128,6 +171,7 @@ struct GeneralView: View {
 }
 
 struct NearbilityView: View {
+    @ObservedObject private var bleScanner = bleBattery
     @AppStorage("ideviceOverBLE") var ideviceOverBLE = false
     @AppStorage("readBTDevice") var readBTDevice = true
     @AppStorage("readBLEDevice") var readBLEDevice = false
@@ -136,23 +180,40 @@ struct NearbilityView: View {
     @AppStorage("readBTHID") var readBTHID = true
     @AppStorage("updateInterval") var updateInterval = 1
     @AppStorage("twsMerge") var twsMerge = 5
+    @AppStorage("alwaysSeparateEarbuds") private var alwaysSeparateEarbuds = false
+    @State private var showIOSBluetoothDevices = false
     
     var body: some View {
-        SForm {
+        ScrollableSettingsForm {
             SGroupBox(label: "Scanner") {
                 SToggle("Discover iOS devices via Network", isOn: $readIDevice, tips: "Scan your iPhone / iPad / Apple Watch / VisionPro and other iDevices in your local network.")
                 Divider().opacity(0.5)
-                SToggle("Discover iOS devices via Bluetooth", isOn: $ideviceOverBLE, tips: "Scan your iPhone and iPad (Cellular) via Bluetooth.")
+                SToggle("Discover iOS devices via Bluetooth", isOn: $ideviceOverBLE, tips: "Scan only the iPhone and iPad that you explicitly authorize via Bluetooth.")
+                    .onChange(of: ideviceOverBLE) { newValue in
+                        if newValue {
+                            showIOSBluetoothDevices = bleScanner.authorizedIOSDevices.isEmpty
+                            bleScanner.refreshIOSDevices()
+                        } else {
+                            bleScanner.cancelIOSConnections()
+                        }
+                    }
+                if ideviceOverBLE {
+                    Divider().opacity(0.5)
+                    SButton("Authorized iOS Bluetooth Devices", buttonTitle: "Manage") {
+                        showIOSBluetoothDevices = true
+                        bleScanner.refreshIOSDevices()
+                    }
+                }
                 Divider().opacity(0.5)
                 SToggle("Discover BT and BLE devices", isOn: $readBTDevice, tips: "Get the battery usage of some Bluetooth peripherals like mouse, keyboard, headphone or etc.\n\nIf some of your device is not shown, try enabling \"Discover more BT devices\" or \"Discover more BLE devices\"")
                 Divider().opacity(0.5)
                 SToggle("Discover more BT devices", isOn: $readBTHID, tips: "Get the battery usage of more third-party Bluetooth devices\n\nBattery data will be updated when devices are reconnected to the Mac or the Mac wakes up.")
                 Divider().opacity(0.5)
-                SToggle("Discover more BLE devices", isOn: $readBLEDevice, tips: "Try to get the battery usage of any Bluetooth device that AirBattery can find\n\nWARNING: This is a BETA feature and may cause unexpected errors!")
+                SToggle("Discover more BLE devices", isOn: $readBLEDevice, tips: "Try to get the battery usage of any Bluetooth device that AirBattery Plus can find\n\nWARNING: This is a BETA feature and may cause unexpected errors!")
                     .foregroundColor(.orange)
                     .onChange(of: readBLEDevice) { newValue in
                         if newValue {
-                            _ = createAlert(title: "AirBattery Tips".local, message: "If you see a bluetooth pairing request from any device that isn't yours, add it to your blocklist!".local, button1: "OK").runModal()
+                            DispatchQueue.main.async { _ = createAlert(title: "AirBattery Plus Tips".local, message: "If you see a bluetooth pairing request from any device that isn't yours, add it to your blocklist!".local, button1: "OK").runModal() }
                         }
                     }
                 Divider().opacity(0.5)
@@ -164,7 +225,7 @@ struct NearbilityView: View {
                     SSteper("Refresh Interval (min)", value: $updateInterval, min: 1, max: 99)
                     if updateDelay != updateInterval {
                         HStack {
-                            Text("Relaunch AirBattery to apply this change")
+                            Text("Relaunch AirBattery Plus to apply this change")
                                 .font(.footnote)
                                 .foregroundColor(.red)
                             Spacer()
@@ -172,96 +233,286 @@ struct NearbilityView: View {
                     }
                 }
                 Divider().opacity(0.5)
-                SSteper("Earbud Merging Threshold", value: $twsMerge, min: 1, max: 99, tips: "If the difference in battery usage between the left and right earbuds is less than this value, AirBattery will show them as one device.")
+                SToggle("Always show earbuds separately", isOn: $alwaysSeparateEarbuds)
+                Divider().opacity(0.5)
+                SSteper("Earbud Merging Threshold", value: $twsMerge, min: 1, max: 99, tips: "If the difference in battery usage between the left and right earbuds is less than this value, AirBattery Plus will show them as one device.")
+                    .disabled(alwaysSeparateEarbuds)
             }
         }
+        .sheet(isPresented: $showIOSBluetoothDevices) {
+            IOSBluetoothDevicesView()
+        }
+    }
+}
+
+struct IOSBluetoothDevicesView: View {
+    @ObservedObject private var scanner = bleBattery
+    @Environment(\.presentationMode) private var presentationMode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("iOS Bluetooth Devices")
+                .font(.headline)
+            Text("AirBattery Plus will only connect to devices authorized here. Pair only an iPhone or iPad you own; it may show a one-time system pairing request.")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            GroupBox(label: Text("Authorized Devices")) {
+                VStack(spacing: 8) {
+                    if scanner.authorizedIOSDevices.isEmpty {
+                        Text("No authorized devices")
+                            .foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        ForEach(scanner.authorizedIOSDevices.keys.sorted(), id: \.self) { identifier in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(scanner.authorizedIOSDevices[identifier] ?? "iPhone / iPad")
+                                    Text(shortIdentifier(identifier))
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Button("Forget") {
+                                    if let uuid = UUID(uuidString: identifier) {
+                                        scanner.forgetIOSDevice(uuid)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(5)
+            }
+
+            GroupBox(label: Text("Nearby Apple Devices (type unverified)")) {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        if scanner.nearbyIOSDevices.isEmpty {
+                            HStack(spacing: 8) {
+                                ProgressView().scaleEffect(0.7)
+                                Text("Scanning nearby Apple devices…")
+                                    .foregroundColor(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            ForEach(scanner.nearbyIOSDevices) { device in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(device.name)
+                                        Text("\(shortIdentifier(device.id.uuidString)) · \(device.rssi) dBm")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    if scanner.isIOSDeviceAuthorized(device.id) {
+                                        Text("Authorized")
+                                            .foregroundColor(.secondary)
+                                    } else {
+                                        Button(scanner.pendingIOSDeviceIDs.contains(device.id) ? "Connecting…".local : "Pair…".local) {
+                                            scanner.authorizeIOSDevice(device.id)
+                                        }
+                                        .disabled(scanner.pendingIOSDeviceIDs.contains(device.id))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(5)
+                }
+                .frame(height: 105)
+            }
+
+            Text("Nearby Apple devices may include Macs and Apple Watches. Select only your iPhone or iPad. Open Personal Hotspot and move it close to the Mac before connecting.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Button("Scan Again") { scanner.refreshIOSDevices() }
+                Spacer()
+                Button("Done") { presentationMode.wrappedValue.dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 460)
+        .onAppear { scanner.refreshIOSDevices() }
+        .alert(item: $scanner.iosConnectionFailure) { failure in
+            Alert(title: Text("Bluetooth connection failed"), message: Text(failure.message), dismissButton: .default(Text("OK")))
+        }
+    }
+
+    private func shortIdentifier(_ identifier: String) -> String {
+        String(identifier.suffix(8))
     }
 }
 
 struct NearcastView: View {
     @AppStorage("nearCast") var nearCast = false
     @AppStorage("ncGroupID") var ncGroupID = ""
-    @State var debug: Bool = false
-    
+    @ObservedObject private var service = netcastService
+    @State private var joining = false
+    @State private var joinCode = ""
+    @State private var showCode = false
+    @State private var confirmLeave = false
+
+    /// Create a group or join one, instead of a free text field (testers thought any code
+    /// would do, and pasting failed on a first launch). Errors are shown inline: macOS 27
+    /// suppresses alerts opened from onChange (COMPAT note 16).
     var body: some View {
         SForm {
             SGroupBox(label: "Nearcast") {
-                SToggle("Enable Nearcast", isOn: $nearCast)
-                    .onChange(of: nearCast) { newValue in
-                        if newValue {
-                            if ncGroupID != "" && isGroudIDValid(id: ncGroupID) {
-                                netcastService.resume()
-                            } else {
-                                DispatchQueue.main.async { nearCast = false; ncGroupID = "" }
-                                _ = createAlert(
-                                    title: "Invalid group ID".local,
-                                    message: "Please create or enter a valid Group ID before use!",
-                                    button1: "OK".local
-                                ).runModal()
-                            }
-                        } else {
-                            netcastService.stop()
-                        }
+                if let code = Nearcast.normalize(ncGroupID) {
+                    inGroup(code)
+                } else if joining {
+                    joinForm
+                } else {
+                    noGroup
+                }
+            }
+        }
+    }
+
+    private var noGroup: some View {
+        VStack(spacing: 10) {
+            Text("Share your devices\u{2019} batteries between your Macs on the same network.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 10) {
+                Button(action: {
+                    ncGroupID = Nearcast.newGroupCode()
+                    nearCast = true
+                    netcastService.resume()
+                }) { Label("Create a Group", systemImage: "plus.circle") }
+                Button(action: {
+                    // A code copied on the other Mac is ready to use
+                    joinCode = Nearcast.normalize(NSPasteboard.general.string(forType: .string) ?? "") ?? ""
+                    joining = true
+                }) { Label("Join a Group", systemImage: "person.2") }
+            }
+        }
+    }
+
+    private var joinForm: some View {
+        let valid = Nearcast.normalize(joinCode)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Paste the code shown on your other Mac.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+            HStack(spacing: 6) {
+                TextField("nc2-…", text: $joinCode)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.body, design: .monospaced))
+                Button(action: {
+                    // Reads the clipboard directly: works even when the Edit menu (⌘V) doesn't
+                    joinCode = NSPasteboard.general.string(forType: .string) ?? ""
+                }) { Label("Paste", systemImage: "doc.on.clipboard") }
+            }
+            if !joinCode.isEmpty {
+                if valid != nil {
+                    Label("Valid code", systemImage: "checkmark.circle").font(.footnote).foregroundColor(.green)
+                } else {
+                    Label("This isn\u{2019}t a group code. It starts with nc2- followed by 26 letters and digits.", systemImage: "exclamationmark.circle")
+                        .font(.footnote).foregroundColor(.red)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { joining = false; joinCode = "" }
+                Button("Join") {
+                    guard let code = valid else { return }
+                    ncGroupID = code
+                    nearCast = true
+                    joining = false
+                    joinCode = ""
+                    netcastService.resume()
+                }
+                .disabled(valid == nil)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    private func inGroup(_ code: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SToggle("Enable Nearcast", isOn: $nearCast)
+                .onChange(of: nearCast) { on in
+                    if on { netcastService.resume() } else { netcastService.stop() }
+                }
+            Divider().opacity(0.5)
+            Text("Group Code").font(.footnote).foregroundColor(.secondary)
+            HStack(spacing: 6) {
+                Text(showCode ? code : String(code.prefix(8)) + "••••••••")
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+                    .lineLimit(1)
+                Spacer()
+                Button(action: { showCode.toggle() }) {
+                    Image(systemName: showCode ? "eye.slash" : "eye")
+                }.buttonStyle(.plain).help(showCode ? Text("Hide") : Text("Show"))
+                Button(action: { copyToClipboard(code) }) {
+                    Image(systemName: "doc.on.doc")
+                }.buttonStyle(.plain).help("Copy")
+                ShareButton(text: code).frame(width: 18, height: 18).help("Share")
+            }
+            Text("Enter this code on your other Macs with Join a Group. Don\u{2019}t share it with anyone else.")
+                .font(.footnote).foregroundColor(.secondary)
+            Divider().opacity(0.5)
+            Text("Connected Macs").font(.footnote).foregroundColor(.secondary)
+            if !nearCast {
+                Text("Nearcast is off.").font(.callout).foregroundColor(.secondary)
+            } else if service.connectedNames.isEmpty {
+                Text("No other Mac connected yet. They need to be on the same network, with Nearcast on.")
+                    .font(.callout).foregroundColor(.secondary)
+            } else {
+                ForEach(service.connectedNames, id: \.self) { name in
+                    Label(name, systemImage: "laptopcomputer").font(.callout)
+                }
+            }
+            Divider().opacity(0.5)
+            HStack {
+                Spacer()
+                if confirmLeave {
+                    Text("Nearcast stops on this Mac.").font(.footnote).foregroundColor(.secondary)
+                    Button("Cancel") { confirmLeave = false }
+                    Button("Leave") {
+                        nearCast = false
+                        netcastService.stop()
+                        ncGroupID = ""
+                        confirmLeave = false
+                        showCode = false
                     }
-                Divider().opacity(0.5)
-                HStack(spacing: 4) {
-                    SField("Group ID", text: $ncGroupID).disabled(nearCast)
-                    Button(action: {
-                        ncGroupID = "nc-" + randomString(length: 20)
-                    }, label: {
-                        if ncGroupID != "" {
-                            Image(systemName: "arrow.clockwise.circle")
-                                .font(.system(size: 15, weight: .light))
-                        } else {
-                            Image(systemName: "plus.circle")
-                                .font(.system(size: 15, weight: .light))
-                        }
-                    })
-                    .buttonStyle(.plain)
-                    .disabled(nearCast)
-                    Button(action: {
-                        if ncGroupID != "" && isGroudIDValid(id: ncGroupID) {
-                            copyToClipboard(ncGroupID)
-                            _ = createAlert(title: "Group ID Copied".local,
-                                            message: String(format: "Group ID has been copied to the clipboard.".local, ncGroupID),
-                                            button1: "OK".local).runModal()
-                        } else {
-                            DispatchQueue.main.async { ncGroupID = "" }
-                            _ = createAlert(
-                                title: "Invalid group ID".local,
-                                message: "Please create or enter a valid Group ID before use!",
-                                button1: "OK".local
-                            ).runModal()
-                        }
-                    }, label: {
-                        Image("list.clipboard.fill.circle")
-                            .resizable().scaledToFit()
-                            .frame(width: 15, height: 15)
-                    }).buttonStyle(.plain)
-                }.frame(height: 16)
-                Divider().opacity(0.5)
-                VStack(spacing: 2) {
-                    Text("Nearcast will broadcast your battery data within the local network.")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                    Text("Your data has been encrypted using the group id, don't share it with others.")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
+                } else {
+                    Button("Leave Group") { confirmLeave = true }
                 }
             }
-            SGroupBox(label: "Peer Info") {
-                HStack {
-                    Text("Local ID")
-                    Spacer()
-                    Text(netcastService.transceiver.localPeerId ?? "")
-                        .font(.callout)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .foregroundColor(.secondary)
-                }
-            }
+        }
+    }
+}
+
+/// The system share menu (AirDrop, Messages…) for the group code.
+struct ShareButton: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(image: NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share") ?? NSImage(),
+                              target: context.coordinator, action: #selector(Coordinator.share(_:)))
+        button.isBordered = false
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) { context.coordinator.text = text }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: text) }
+
+    final class Coordinator: NSObject {
+        var text: String
+        init(text: String) { self.text = text }
+        @objc func share(_ sender: NSButton) {
+            NSSharingServicePicker(items: [text]).show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
         }
     }
 }
@@ -276,10 +527,12 @@ struct DisplayView: View {
     @AppStorage("batteryPercent") var batteryPercent = "outside"
     @AppStorage("hideLevel") var hideLevel = 90
     @AppStorage("disappearTime") var disappearTime = 20
+    @AppStorage("sortDevices") var sortDevices = "default"
+    @AppStorage("pinnedBatteryBar") private var pinnedBatteryBar = false
     @State private var levelList = [95, 90, 80, 70, 60, 50, 40, 30, 20, 10]
     
     var body: some View {
-        SForm {
+        ScrollableSettingsForm {
             SGroupBox(label: "Menu Bar") {
                 SToggle("Dynamic Battery Icon", isOn: $intBattOnStatusBar)
                 Divider().opacity(0.5)
@@ -297,11 +550,25 @@ struct DisplayView: View {
                     Text("Outside").tag("outside")
                 }.disabled(!intBattOnStatusBar)
                 Divider().opacity(0.5)
+                SToggle("Battery bars for pinned devices", isOn: $pinnedBatteryBar)
+                    .onChange(of: pinnedBatteryBar) { _ in refreshPinnedBar() }
+                Divider().opacity(0.5)
                 SPicker("Remove Offline Device", selection: $disappearTime) {
-                    Text("Never").tag(UInt32.max)
+                    Text("Never").tag(Int(UInt32.max))
                     Text("after 20min").tag(20)
                     Text("after 40min").tag(40)
                     Text("after 60min").tag(60)
+                }
+                Divider().opacity(0.5)
+                SPicker("Sort Devices", selection: $sortDevices, tips: "Also applies to the Dock icon and the widgets. AirPods stay grouped with their case, an Apple Watch with its iPhone.") {
+                    Text("Default").tag("default")
+                    Text("By Name").tag("name")
+                    Text("Battery: Lowest First").tag("levelAsc")
+                    Text("Battery: Highest First").tag("levelDesc")
+                }
+                .onChange(of: sortDevices) { _ in
+                    AirBatteryModel.writeData(force: true)
+                    WidgetCenter.shared.reloadAllTimelines()
                 }
                 Divider().opacity(0.5)
                 SPicker("Hide percentage when above", selection: $hideLevel) {
@@ -340,7 +607,8 @@ struct WidgetView: View {
     @AppStorage("widgetInterval") var widgetInterval = 0
     @AppStorage("deviceName") var deviceName = "Mac"
     
-    @State var ib = getMacDeviceType().lowercased().contains("book")
+    // Saved at launch: getMacDeviceType() runs system_profiler, each time this pane was built
+    @State var ib = (ud.string(forKey: "machineType") ?? "mac").lowercased().contains("book")
     @State var devices = [String]()
 
     var body: some View {
@@ -367,7 +635,7 @@ struct WidgetView: View {
                 }
                 Divider().opacity(0.5)
                 SButton("Reload All Widgets", buttonTitle: "Reload") {
-                    AirBatteryModel.writeData()
+                    AirBatteryModel.writeData(force: true)
                     WidgetCenter.shared.reloadAllTimelines()
                 }
             }
@@ -532,7 +800,7 @@ struct DebugView: View {
                                 Button(action: {
                                     isPresented = false
                                 }, label: {
-                                    Text("Cancle").frame(width: 50)
+                                    Text("Cancel").frame(width: 50)
                                 })
                                 Button(action: {
                                     let device = Device(deviceID: deviceID, deviceType: deviceType, deviceName: deviceName, batteryLevel: batteryLevel, isCharging: isCharging ? 1 : (fullCharged ? 5 : 0), lowPower: lowPower, parentName: parentName,lastUpdate: Date().timeIntervalSince1970)

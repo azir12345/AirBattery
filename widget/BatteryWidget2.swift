@@ -14,7 +14,7 @@ struct LargeWidgetView2: View {
     
     var body: some View {
         if !entry.mainApp{
-            Text("AirBattery is not running\nLaunch the app to make the widget work")
+            Text("AirBattery Plus is not running\nLaunch the app to make the widget work")
                 .multilineTextAlignment(.center)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(Color.gray)
@@ -95,7 +95,7 @@ struct doubleRowBatteryWidgetEntryView: View {
     
     var body: some View {
         if !entry.mainApp{
-            Text("AirBattery is not running\nLaunch the app to make the widget work")
+            Text("AirBattery Plus is not running\nLaunch the app to make the widget work")
                 .multilineTextAlignment(.center)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(Color.gray)
@@ -259,7 +259,7 @@ struct singleBatteryWidgetEntryView: View {
     
     var body: some View {
         if !entry.mainApp{
-            Text("AirBattery is not running\nLaunch the app to make\nthe widget work")
+            Text("AirBattery Plus is not running\nLaunch the app to make\nthe widget work")
                 .multilineTextAlignment(.center)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundColor(Color.gray)
@@ -369,7 +369,7 @@ struct batteryWidgetEntryView2: View {
             @unknown default:
                 EmptyView()
             }
-        }.widgetURL(URL(string: "airbattery://reloadwingets"))
+        }.widgetURL(AppIdentifiers.url("reloadwingets"))
     }
 }
 
@@ -388,6 +388,7 @@ struct batteryWidget2New: Widget {
         .description("Displays the battery usage of a specific device")
         .disableContentMarginsIfNeeded()
         .supportedFamilies([.systemSmall])
+        .airBatteryGlass()
     }
 }
 
@@ -405,5 +406,6 @@ struct batteryWidget2: Widget {
         .description("More ways to displays battery usage for your devices")
         .disableContentMarginsIfNeeded()
         .supportFamily()
+        .airBatteryGlass()
     }
 }

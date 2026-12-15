@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UserNotifications
 
 struct btAlert: Codable, Equatable {
     let name: String
@@ -122,11 +123,11 @@ struct AlertInputView: View {
                 .padding([.leading, .trailing], 5)
                 .padding([.top, .bottom], 10)
                 HStack(spacing: 16) {
-                    let canDelete = alertList.map({$0.name}).contains(name)
+                    let canDelete = alertList.map({$0.name}).containsDeviceName(name)
                     if canDelete {
                         Button(action: {
                             alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
-                            alertList.removeAll(where: {$0.name == name})
+                            alertList.removeAll(where: { DeviceIdentity.sameName($0.name, name) })
                             ud.set(object: alertList, forKey: "alertList")
                             onCancel()
                         }, label: {
@@ -179,6 +180,7 @@ class AlertWindowController {
             // 确认操作后，关闭窗口并返回数据
             self.window?.close()
             onConfirm(newAlert)
+            warnIfNotificationsAreOff()
         }, onCancel: {
             // 取消操作，关闭窗口
             self.window?.close()
@@ -214,31 +216,52 @@ func batteryAlert() {
     lowPowerNoteDelay = lowPowerNoteDelay.filter { $0.value >= now.timeIntervalSince1970 }
     
     let alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
+    let muted = ud.stringArray(forKey: "mutedLowBatteryDevices") ?? []
     var allDevices = AirBatteryModel.getAll()
     allDevices.append(ib2ab(InternalBattery.status))
     let ncFiles = getFiles(withExtension: "json", in: ncFolder)
     for ncFile in ncFiles { allDevices += AirBatteryModel.ncGetAll(url: ncFile) }
     
-    for device in allDevices.filter({ alertList.map({$0.name}).contains($0.deviceName) }) {
-        if let alert = alertList.first(where: { $0.name == device.deviceName }) {
-            if device.batteryLevel < alert.low && device.isCharging == 0 && alert.lowOn {
-                if let delay = lowPowerNoteDelay[device.deviceName], delay > now.timeIntervalSince1970 { return }
+    for device in allDevices.filter({ alertList.map({$0.name}).containsDeviceName($0.deviceName) }) {
+        if let alert = alertList.first(where: { DeviceIdentity.sameName($0.name, device.deviceName) }) {
+            if device.batteryLevel < alert.low && device.isCharging == 0 && alert.lowOn && !muted.containsDeviceName(device.deviceName) {
+                if let delay = lowPowerNoteDelay[device.deviceName], delay > now.timeIntervalSince1970 { continue }
                 let title = "Low Battery".local
                 let body = String(format: "\"%@\" remaining battery %d%%".local, device.deviceName, device.batteryLevel)
                 createNotification(title: title, message: body, alertSound: alert.lowSound, delay: true, info: device.deviceName)
                 if nearCast {
-                    if let info = netcastService.createInfo(title: title, info: body) { netcastService.sendMessage(info) }
+                    netcastService.sendNotification(title: title, info: body)
                 }
             }
             if device.batteryLevel > alert.full && device.isCharging != 0 && alert.fullOn {
-                if let delay = lowPowerNoteDelay[device.deviceName], delay > now.timeIntervalSince1970 { return }
+                if let delay = lowPowerNoteDelay[device.deviceName], delay > now.timeIntervalSince1970 { continue }
                 let title = "Fully Charged".local
                 let body = String(format: "\"%@\" battery has reached %d%%".local, device.deviceName, device.batteryLevel)
                 createNotification(title: title, message: body, alertSound: alert.fullSound, delay: true, info: device.deviceName)
                 if nearCast {
-                    if let info = netcastService.createInfo(title: title, info: body) { netcastService.sendMessage(info) }
+                    netcastService.sendNotification(title: title, info: body)
                 }
             }
         }
     }
 }
+
+/// An alert saved while notifications are turned off for the app would never show:
+/// say so, and offer to open the notification settings.
+func warnIfNotificationsAreOff() {
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+        guard settings.authorizationStatus == .denied else { return }
+        DispatchQueue.main.async {
+            let alert = createAlert(level: .informational, title: "Notifications Are Off",
+                                    message: "Notifications are turned off for AirBattery Plus, so this alert won't be shown. You can turn them on in System Settings › Notifications.",
+                                    button1: "Open Settings", button2: "OK")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            let pane = "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(AppIdentifiers.app)"
+            let legacyPane = "x-apple.systempreferences:com.apple.preference.notifications"
+            var target = legacyPane
+            if #available(macOS 13.0, *) { target = pane }
+            if let url = URL(string: target) { NSWorkspace.shared.open(url) }
+        }
+    }
+}
+

@@ -11,95 +11,131 @@ import IOBluetooth
 
 class BTDBattery {
     var scanTimer: Timer?
-    static var allDevices = [String]()
     @AppStorage("readBTHID") var readBTHID = true
     
     func startScan() {
         let interval = TimeInterval(59 * updateInterval)
-        scanTimer = Timer.scheduledTimer(timeInterval: interval, target: self, selector: #selector(scanDevices), userInfo: nil, repeats: true)
-        print("ℹ️ Start scanning Bluetooth HID devices...")
+        scanTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in self?.scanDevices() }
+        Log.bluetooth.notice("Start scanning Bluetooth HID devices")
         scanDevices(longScan: true)
     }
     
     @objc func scanDevices(longScan: Bool = false) {
+        guard readBTHID else { return }
         Thread.detachNewThread {
-            if self.readBTHID {
-                if longScan { BTDBattery.getOtherDevice(last: "2h", timeout: 25) }
-                let connects = BTDBattery.getConnected()
-                let names = BTDBattery.allDevices.filter({ connects.contains($0) })
-                for name in names {
-                    if var device = AirBatteryModel.getByName(name) {
-                        device.lastUpdate = Date().timeIntervalSince1970
-                        AirBatteryModel.updateDevice(device)
-                    }
-                }
+            if longScan {
+                let script = Bundle.main.resourcePath! + "/logReader.sh"
+                BTDBattery.applyLog(process(path: "/bin/bash", arguments: [script, "mac", "2h"], timeout: 25))
+            }
+            AirBatteryModel.touchConnectedHID(Set(BTDBattery.connectedDevices().map(\.id)))
+        }
+    }
+
+    private static func connectedDevices() -> [(id: String, name: String)] {
+        onMainThread {
+            guard let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return [] }
+            return devices.compactMap {
+                guard $0.isConnected(), let address = $0.addressString, !address.isEmpty else { return nil }
+                return (DeviceIdentity.normalizedID(address), $0.name ?? "")
             }
         }
     }
-    
-    static func getConnected(mac: Bool = false) -> [String]{
-        guard var bluetoothDevices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return [] }
-        bluetoothDevices = bluetoothDevices.filter({ $0.isConnected() })
-        if mac {
-            let devices = bluetoothDevices.map({ ($0.addressString ?? "").uppercased().replacingOccurrences(of: "-", with: ":") })
-            return devices.filter({ $0 != "" })
-        }
-        return bluetoothDevices.map({ $0.name ?? "" }).filter({ $0 != "" })
-    }
-    
-    static func getOtherDevice(last: String = "10m", timeout: Int = 0) {
+
+    /// Snapshot once per batch, not once per line. Use the last event for
+    /// each address, even if its advertised name changed during this scan.
+    static func applyLog(_ output: String?) {
+        guard let output, !output.isEmpty else { return }
+        let connected = connectedDevices()
         let parent = ud.string(forKey: "deviceName") ?? "Mac"
-        guard let result = process(path: "/bin/bash", arguments: ["\(Bundle.main.resourcePath!)/logReader.sh", "mac", last], timeout: timeout) else { return }
-        let connected = getConnected(mac: true)
-        var list = [[String : Any]]()
-        let devices = result.components(separatedBy: "\n")
-        for device in devices {
-            if let json = try? JSONSerialization.jsonObject(with: Data(device.utf8), options: []) as? [String: Any] {
-                if let index = list.firstIndex(where: { dict in
-                    let name = dict["name"] as! String
-                    let mac = dict["mac"] as! String
-                    let type = dict["type"] as! String
-                    let nameNow = json["name"] as! String
-                    let macNow = json["mac"] as! String
-                    let typeNow = json["type"] as! String
-                    return (name == nameNow && mac == macNow && type == typeNow)
-                }) {
-                    list[index] = json
-                } else {
-                    list.append(json)
-                }
-            }
+        let local = DateFormatter()
+        local.locale = Locale(identifier: "en_US_POSIX")
+        local.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS"
+        var seen = Set<String>()
+        var readings: [HIDReading] = []
+        for line in output.split(separator: "\n").reversed() {
+            guard let row = HIDReading.parse(String(line), connected: connected),
+                  seen.insert(row.id).inserted else { continue }
+            readings.append(row)
         }
-        for d in list {
-            let mac = d["mac"] as! String
-            var name = d["name"] as! String
-            let type = d["type"] as! String
-            let time = d["time"] as! String
-            let level = d["level"] as! Int
-            let status = (d["status"] as! String) == "+" ? 1 : 0
-            if name == "" { name = "\(type) (\(mac))" }
-            if connected.contains(mac) {
-                if let index = allDevices.firstIndex(of: name) { allDevices[index] = name } else { allDevices.append(name) }
-                AirBatteryModel.updateDevice(Device(deviceID: mac, deviceType: type, deviceName: name, batteryLevel: min(100, max(0, level)), isCharging: status, parentName: parent, lastUpdate: Date().timeIntervalSince1970, realUpdate: isoFormatter.date(from: time)?.timeIntervalSince1970 ?? 0.0))
-            }/* else {
-                if let index = allDevices.firstIndex(of: name) { allDevices.remove(at: index) }
-                AirBatteryModel.updateDevice(Device(deviceID: mac, deviceType: type, deviceName: name, batteryLevel: min(100, max(0, level)), isCharging: status, parentName: parent, lastUpdate: Date(timeIntervalSince1970: 0).timeIntervalSince1970))
-            }*/
+        for row in readings.reversed() {
+            let stamp = isoFormatter.date(from: row.timestamp) ?? local.date(from: row.timestamp)
+            let now = Date().timeIntervalSince1970
+            AirBatteryModel.updateDevice(Device(deviceID: row.id, deviceType: row.type, deviceName: row.name,
+                batteryLevel: row.level, isCharging: row.charging ? 1 : 0, parentName: parent,
+                lastUpdate: now, realUpdate: stamp?.timeIntervalSince1970 ?? now))
         }
-        
-        /*guard let result = process(path: "\(Bundle.main.resourcePath!)/hidpp/bin/hidpp-list-devices", arguments: []) else { return }
-        let devices = result.components(separatedBy: "\n")
-        for device in devices {
-            if let json = try? JSONSerialization.jsonObject(with: Data(device.utf8), options: []) as? [String: Any] {
-                if var name = json["name"] as? String, let pid = json["pid"] as? String,
-                   let status = json["status"] as? Int, let level = json["level"] as? Int {
-                    if name == "" { name = getDeviceName("0x\(pid.uppercased())", "Logitech Device") }
-                    let type = getDeviceTypeWithPID("0x\(pid.uppercased())", "hid")
-                    if !(status == 1 && level == 0) {
-                        AirBatteryModel.updateDevice(Device(deviceID: pid, deviceType: type, deviceName: name, batteryLevel: min(100, max(0, level)), isCharging: status, parentName: deviceName, lastUpdate: Date().timeIntervalSince1970))
-                    }
-                }
-            }
-        }*/
+    }
+}
+
+// Serialized incremental log reader for Enhanced HID scans
+class LogReader {
+    static let shared = LogReader()
+
+    @AppStorage("readBTHID") var readBTHID = true
+    @AppStorage("logReaderLastTS") var lastTS: String = ""   // e.g. "2025-07-01 12:34:56+0000"
+
+    private var isRunning = false
+    private var queued = false
+    private let lock = NSLock()
+    private let fmt: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        // The format `log show --start` accepts: no space before the time zone. With one, every
+        // incremental read failed ("Failed conversion … using format '%Y-%m-%d %H:%M:%S%z'").
+        // A value saved in the old format no longer parses, and the next run uses a window.
+        f.dateFormat = "yyyy-MM-dd HH:mm:ssZ"
+        return f
+    }()
+
+    enum Trigger { case bootstrap, wake, connect }
+
+    func run(_ trigger: Trigger) {
+        guard readBTHID else { return }
+        lock.lock()
+        if isRunning { queued = true; lock.unlock(); return }
+        isRunning = true
+        lock.unlock()
+
+        // The start time is an argument: an environment variable (setenv) was process-wide,
+        // raced with other threads launching tools, and leaked into BTDBattery's own runs.
+        let args: [String]
+        if let start = computeStart(trigger) {
+            args = ["\(Bundle.main.resourcePath!)/logReader.sh", "mac", "10m", start]
+        } else {
+            let win = (trigger == .bootstrap) ? "20m" : (trigger == .wake ? "3m" : "2m")
+            args = ["\(Bundle.main.resourcePath!)/logReader.sh", "mac", win]
+        }
+
+        let out = process(path: "/bin/bash", arguments: args, timeout: 5)
+        BTDBattery.applyLog(out)
+        advanceLastTS()
+
+        lock.lock()
+        isRunning = false
+        let again = queued
+        queued = false
+        lock.unlock()
+
+        if again {
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.8) { self.run(.wake) }
+        }
+    }
+
+    private func computeStart(_ trigger: Trigger) -> String? {
+        if lastTS.isEmpty {
+            let t = Date(timeIntervalSinceNow: -20*60)
+            return fmt.string(from: t)
+        }
+        if let prev = fmt.date(from: lastTS) {
+            // After a long sleep, the previous run can be hours old: reading all those logs
+            // took seconds of CPU and the 5 s timeout cut it short anyway. 10 minutes at most.
+            let oldest = Date(timeIntervalSinceNow: -10 * 60)
+            return fmt.string(from: max(prev.addingTimeInterval(-2), oldest))
+        }
+        return nil
+    }
+
+    private func advanceLastTS() {
+        lastTS = fmt.string(from: Date().addingTimeInterval(-2))
     }
 }
