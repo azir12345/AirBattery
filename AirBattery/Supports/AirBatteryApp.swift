@@ -17,9 +17,9 @@ let fd = FileManager.default
 let ud = UserDefaults.standard
 var updaterController: SPUStandardUpdaterController!
 var statusBarItem: NSStatusItem!
-var pinnedItems = [NSStatusItem]()
+var pinnedItems = [String: NSStatusItem]()
 /// Icon name currently shown by each pinned item, keyed by device name.
-var pinnedIcons = [String: String]()
+var pinnedIcons = [String: DeviceIconSource]()
 var netcastService: MultipeerService = MultipeerService(serviceType: Nearcast.serviceType)
 let ncFolder = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appendingPathComponent("Containers/\(AirBatteryModel.key)/Data/Documents/NearcastData")
 var dockWindow = AutoHideWindow()
@@ -31,6 +31,11 @@ var keepAliveActivity: NSObjectProtocol? = nil
 // Serial queue: after wake many Bluetooth devices reconnect at once; handling them in
 // parallel ran several system_profiler scans and data updates concurrently.
 let btConnectQueue = DispatchQueue(label: "\(AppIdentifiers.app).btconnect", qos: .background)
+
+/// A backdrop only; all mouse events still reach the original popover.
+private final class BatteryMenuScrim: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
 
 @main
 struct AirBatteryApp: App {
@@ -113,7 +118,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         if dockWindow.isVisible {
             dockWindow.orderOut(nil)
         } else {
-            var allDevices = AirBatteryModel.getAll()
+            var allDevices = AirBatteryModel.getVisibleDevices()
             let ibStatus = InternalBattery.status
             if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
             allDevices = AirBatteryModel.sortForDisplay(allDevices)
@@ -297,6 +302,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             AirBatteryModel.writeData(force: true)
+            AirBatteryModel.syncDuplicateDisplayPreferenceToWidget()
             _ = AirBatteryModel.singleDeviceName()
             WidgetCenter.shared.reloadAllTimelines()
         }
@@ -409,8 +415,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                                     MagicBattery.shared.getOtherBTBattery()
                                 }
                             } else {
-                                if let device = AirBatteryModel.getByName(name) {
-                                    if ["Trackpad", "Keyboard", "MMouse", "Mouse"].contains(device.deviceType) {
+                                if let device = AirBatteryModel.getByID(macAdd) {
+                                    if DeviceIconCatalog.isInputAccessory(device.deviceType) {
                                         SPBluetoothDataModel.shared.refreshData { _ in MagicBattery.shared.scanDevices() }
                                     }
                                 } else {
@@ -427,11 +433,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     
     @objc func togglePopover(_ sender: Any?) {
         if let button = statusBarItem.button, !menuPopover.isShown {
-            var allDevices = AirBatteryModel.getAll()
+            var allDevices = AirBatteryModel.getVisibleDevices()
             let ibStatus = InternalBattery.status
             if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
             allDevices = AirBatteryModel.sortForDisplay(allDevices)
-            let contentView = NSHostingController(rootView: popover(fromDock: false, allDevice: allDevices))
+            let menu = popover(fromDock: false, allDevice: allDevices)
+            let contentView: NSViewController
+            if #available(macOS 26.0, *) {
+                // Match the dark desktop battery widgets without changing the app's
+                // other windows, the widgets, or the system appearance.
+                menuPopover.appearance = NSAppearance(named: .darkAqua)
+                contentView = NSHostingController(rootView: menu.environment(\.colorScheme, .dark))
+            } else {
+                contentView = NSHostingController(rootView: menu)
+            }
             menuPopover.setValue(true, forKeyPath: "shouldHideAnchor")
             menuPopover.contentViewController = contentView
             menuPopover.behavior = .transient
@@ -443,11 +458,55 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                 bound.origin.y -= 7
             } else if getMenuBarHeight() == 24.0 { bound.origin.y -= 6 }
             menuPopover.show(relativeTo: bound, of: button, preferredEdge: .minY)
+            if #available(macOS 26.0, *) {
+                softenBatteryMenuGlass(menuPopover)
+            }
             //menuPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             menuPopover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
         }
     }
     
+    @available(macOS 26.0, *)
+    private func softenBatteryMenuGlass(_ popover: NSPopover) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+              popover.isShown, let content = popover.contentViewController?.view,
+              content.window != nil else { return }
+        // Never modify the content subtree or create another window. If AppKit changes
+        // its backing layout, leave the menu as shown by the system.
+        var branch = content
+        for _ in 0..<5 {
+            guard let parent = branch.superview, parent.window === content.window else { return }
+            if parent is NSVisualEffectView {
+                let glassViews = parent.subviews.compactMap { child -> NSGlassEffectView? in
+                    guard child !== branch else { return nil }
+                    return child as? NSGlassEffectView
+                }
+                if glassViews.count == 1, let glass = glassViews.first,
+                   glass.style == .regular {
+                    let scrimID = NSUserInterfaceItemIdentifier("AirBattery.DarkMenuBackdrop")
+                    let existing = parent.subviews.first { $0.identifier == scrimID }
+                    if glass.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+                        if existing == nil {
+                            let scrim = BatteryMenuScrim(frame: glass.frame)
+                            scrim.identifier = scrimID
+                            scrim.autoresizingMask = [.width, .height]
+                            scrim.wantsLayer = true
+                            scrim.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.14).cgColor
+                            scrim.layer?.cornerRadius = glass.cornerRadius > 0 ? glass.cornerRadius : 14
+                            parent.addSubview(scrim, positioned: .below, relativeTo: branch)
+                        }
+                        glass.alphaValue = 0
+                    } else {
+                        existing?.removeFromSuperview()
+                        glass.alphaValue = 0.75
+                    }
+                }
+                return
+            }
+            branch = parent
+        }
+    }
+
     @objc func handleURLEvent(_ event: NSAppleEventDescriptor, replyEvent: NSAppleEventDescriptor) {
         if let urlString = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
            let url = URL(string: urlString) {
@@ -537,9 +596,14 @@ public extension UserDefaults {
 /// macOS 12 where SwiftUI.ImageRenderer is unavailable. Keep the percentage in AX.
 private func setPinnedLevel(_ button: NSStatusBarButton, device: Device) {
     let level = min(100, max(0, device.batteryLevel))
-    let charging = device.isCharging != 0
-    let text = "\(level)\(charging ? "⚡︎" : "%")"
-    button.setAccessibilityLabel("\(device.deviceName) \(level)%\(charging ? " ⚡︎" : "")")
+    let badge: String
+    switch device.powerState() {
+    case .charging: badge = "⚡︎"
+    case .pluggedIn: badge = "🔌︎"
+    case .unknown, .unplugged: badge = ""
+    }
+    let text = "\(level)%\(badge)"
+    button.setAccessibilityLabel("\(device.deviceName) \(level)% \(badge)")
     guard ud.bool(forKey: "pinnedBatteryBar") else {
         button.title = text
         return
@@ -561,7 +625,7 @@ private func setPinnedLevel(_ button: NSStatusBarButton, device: Device) {
     attachment.image = image
     attachment.bounds = NSRect(x: 0, y: -2, width: 25, height: 12)
     let title = NSMutableAttributedString(attachment: attachment)
-    if charging { title.append(NSAttributedString(string: "⚡︎")) }
+    if !badge.isEmpty { title.append(NSAttributedString(string: badge)) }
     button.attributedTitle = title
 }
 
@@ -569,44 +633,42 @@ func refreshPinnedBar(unpin: String? = nil) {
     var pinnedList = (ud.stringArray(forKey: "pinnedList") ?? [])
     if pinnedList.isEmpty { return }
     if let unpin = unpin { pinnedList.removeAll(where: { DeviceIdentity.sameName($0, unpin) }) }
-    var allDevices = AirBatteryModel.getAll()
+    var allDevices = AirBatteryModel.getVisibleDevices()
     let ncFiles = getFiles(withExtension: "json", in: ncFolder)
     for ncFile in ncFiles { allDevices += AirBatteryModel.ncGetAll(url: ncFile) }
     let pinnedDevices = allDevices.filter({ pinnedList.containsDeviceName($0.deviceName) })
-    let deviceNames = pinnedDevices.map({ $0.deviceName })
+    let active = Set(pinnedDevices.map(\.stableIdentity))
     for device in pinnedDevices {
-        if let index = pinnedItems.firstIndex(where: { $0.button?.toolTip == device.deviceName }) {
-            if let button = pinnedItems[index].button {
-                // The icon was only set when the item was created: a device first seen with the
-                // generic Bluetooth icon kept it forever, while the popover showed the right one.
-                setPinnedIcon(button, device: device)
-                setPinnedLevel(button, device: device)
-            }
+        let key = device.stableIdentity
+        let item: NSStatusItem
+        if let existing = pinnedItems[key] {
+            item = existing
         } else {
-            let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-            statusItem.autosaveName = "AirBatteryPinned.\(device.deviceName)"
-            if let button = statusItem.button {
-                setPinnedIcon(button, device: device)
-                setPinnedLevel(button, device: device)
-                button.toolTip = device.deviceName
-            }
-            pinnedItems.append(statusItem)
+            item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            let uniqueName = pinnedDevices.filter { $0.deviceName == device.deviceName }.count == 1
+            item.autosaveName = "AirBatteryPinned.\(uniqueName ? device.deviceName : ncFileName(for: key))"
+            pinnedItems[key] = item
+        }
+        if let button = item.button {
+            setPinnedIcon(button, device: device)
+            setPinnedLevel(button, device: device)
+            button.toolTip = device.deviceName
         }
     }
-    let expItems = pinnedItems.filter({ !pinnedList.containsDeviceName($0.button?.toolTip ?? "") || !deviceNames.contains($0.button?.toolTip ?? "") })
-    let expNames = expItems.map({ $0.button?.toolTip ?? "" })
-    DispatchQueue.main.async { for e in expItems { NSStatusBar.system.removeStatusItem(e) } }
-    pinnedItems.removeAll{ expNames.contains($0.button?.toolTip ?? "") }
-    for name in expNames { pinnedIcons.removeValue(forKey: name) }
+    for key in pinnedItems.keys.filter({ !active.contains($0) }) {
+        guard let expired = pinnedItems.removeValue(forKey: key) else { continue }
+        pinnedIcons.removeValue(forKey: key)
+        DispatchQueue.main.async { NSStatusBar.system.removeStatusItem(expired) }
+    }
 }
 
 func setPinnedIcon(_ button: NSStatusBarButton, device: Device) {
-    let icon = getDeviceIcon(device)
-    guard pinnedIcons[device.deviceName] != icon, let image = NSImage(named: icon) else { return }
+    let icon = resolvedDeviceIcon(device)
+    guard pinnedIcons[device.stableIdentity] != icon, let image = icon.nsImage else { return }
     let resized = image.resized(to: NSSize(width: 17, height: 17))
     resized.isTemplate = true
     button.image = resized
-    pinnedIcons[device.deviceName] = icon
+    pinnedIcons[device.stableIdentity] = icon
 }
 
 /// Launch at login through the bundled helper (Contents/Library/LoginItems), the same
@@ -646,14 +708,42 @@ final class Scheduler {
     static let shared = Scheduler()
     private var timers: [Timer] = []
     private var defaultAlerts = LowBatteryPolicy()
+    private var readingObserver: NSObjectProtocol?
+    private var changeGate = WidgetChangeGate()
+
+    private func scheduleWidgetChange() {
+        let started = ProcessInfo.processInfo.systemUptime
+        dataQueue.async {
+            guard let delay = self.changeGate.delayForChange(at: ProcessInfo.processInfo.systemUptime) else { return }
+            self.dataQueue.asyncAfter(deadline: .now() + delay) {
+                AirBatteryModel.writeData()
+                self.changeGate.didDeliver(at: ProcessInfo.processInfo.systemUptime)
+                self.requestWidgetReload(eventStart: started)
+            }
+        }
+    }
+
+    private func requestWidgetReload(eventStart: TimeInterval? = nil) {
+        guard ud.integer(forKey: "widgetInterval") != -1, AirBatteryModel.takeWidgetReloadNeeded() else { return }
+        DispatchQueue.main.async {
+            WidgetCenter.shared.reloadAllTimelines()
+            if let start = eventStart {
+                let ms = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+                Log.app.notice("Widget reload requested after reading change: \(ms, privacy: .public) ms")
+            }
+        }
+    }
     private let dataQueue = DispatchQueue(label: "\(AppIdentifiers.app).data", qos: .utility)
 
     func start() {
         let interval = TimeInterval(60 * max(updateInterval, 1))
         every(300) { batteryAlert() }
         every(60) { self.checkDefaultAlerts() }
+        readingObserver = NotificationCenter.default.addObserver(
+            forName: AirBatteryModel.widgetReadingChanged, object: nil, queue: nil
+        ) { [weak self] _ in self?.scheduleWidgetChange() }
         every(interval) {
-            if widgetInterval != -1 && AirBatteryModel.takeWidgetReloadNeeded() { WidgetCenter.shared.reloadAllTimelines() }
+            self.dataQueue.async { self.requestWidgetReload() }
         }
         // system_profiler and the accessories (Magic and other Bluetooth): once per interval,
         // at most 5 min apart so they never look offline ("Remove Offline Device" starts at
@@ -685,13 +775,13 @@ final class Scheduler {
         let muted = ud.stringArray(forKey: "mutedLowBatteryDevices") ?? []
         let threshold = min(99, max(1, ud.object(forKey: "lowBatteryThreshold") as? Int ?? 20))
         let now = Date().timeIntervalSince1970
-        for device in AirBatteryModel.getAll() where device.hasBattery && !device.isHidden && !device.isKDEAndroid {
+        for device in AirBatteryModel.getAll() where device.hasBattery && !device.isHidden && device.batterySource != .kdeConnect {
             let name = device.deviceName
             let eligible = !device.isPaused && !explicit.containsDeviceName(name)
                 && !muted.containsDeviceName(name) && (lowPowerNoteDelay[name] ?? 0) <= now
-            let id = device.deviceID.isEmpty ? name : DeviceIdentity.normalizedID(device.deviceID)
+            let id = device.stableIdentity
             if defaultAlerts.shouldAlert(id: id, level: device.batteryLevel, threshold: threshold,
-                                         charging: device.isCharging != 0 || device.acPowered, eligible: eligible) {
+                                         charging: device.powerState(at: now).usingExternalPower, eligible: eligible) {
                 let message = String(format: "\"%@\" remaining battery %d%%".local, name, device.batteryLevel)
                 createNotification(title: "Low Battery".local, message: message)
             }

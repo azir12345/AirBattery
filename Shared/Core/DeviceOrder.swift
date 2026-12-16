@@ -16,52 +16,69 @@ protocol ListedDevice {
     var deviceName: String { get }
     var batteryLevel: Int { get }
     var parentName: String { get }
+    var parentDeviceID: String? { get }
+    var remoteNodeID: String? { get }
+}
+
+extension ListedDevice {
+    var parentDeviceID: String? { nil }
+    var remoteNodeID: String? { nil }
 }
 
 enum DeviceOrder {
     /// ID of the Mac's own battery in the lists (`ib2ab`), also for the other Macs over Nearcast.
     static let macID = "@MacInternalBattery"
 
-    /// Each device without a parent, followed by its children; devices whose parent is this Mac
-    /// come first. Children point to their parent by name: when two parents share a name (an
-    /// iPhone being reset is called "iPhone" again), each used to get every child, so a Watch
-    /// showed twice. A device now appears once, under the first parent with that name.
-    static func nested<D: ListedDevice>(_ list: [D], thisMac: String?) -> [D] {
-        var order: [Int] = []
-        var placed = Set<Int>()
-        func place(_ index: Int) {
-            if placed.insert(index).inserted { order.append(index) }
+    /// An explicit parent ID wins, and only on the same Nearcast node. Legacy
+    /// name-only records remain groupable if there is exactly one possible
+    /// parent; a child is never attached to an arbitrary same-named device.
+    private static func parent<D: ListedDevice>(of index: Int, in list: [D], thisMac: String?) -> Int? {
+        let child = list[index]
+        let candidates = list.indices.filter { list[$0].remoteNodeID == child.remoteNodeID && $0 != index }
+        let matches: [Int]
+        if let parentID = child.parentDeviceID, !parentID.isEmpty {
+            matches = candidates.filter { DeviceIdentity.normalizedID(list[$0].deviceID) == DeviceIdentity.normalizedID(parentID) }
+        } else {
+            guard !child.parentName.isEmpty, child.remoteNodeID != nil || child.parentName != thisMac else { return nil }
+            matches = candidates.filter { list[$0].deviceName == child.parentName }
         }
-        for index in list.indices where list[index].parentName == thisMac { place(index) }
-        for index in list.indices where list[index].parentName == "" {
-            place(index)
-            for child in list.indices where list[child].parentName == list[index].deviceName { place(child) }
-        }
-        // Children whose parent isn't listed
-        for index in list.indices { place(index) }
-        return order.map { list[$0] }
+        return matches.count == 1 ? matches[0] : nil
     }
 
-    /// The list sorted by `order` ("default", "name", "levelAsc" or "levelDesc"). Groups are
-    /// sorted as a whole: a device with its children. A group's level is its lowest one; groups
-    /// without a battery go last. This Mac stays first, whatever the order: "default" keeps the
-    /// discovery order, where the callers put it first.
-    static func sorted<D: ListedDevice>(_ list: [D], order: String, thisMac: String?, reversed: Bool = false) -> [D] {
-        if order == "default" { return list }
-        let names = Set(list.map { $0.deviceName })
-        // Peripherals reported by this Mac carry its name as parent: sort them on their own.
-        func isChild(_ d: D) -> Bool {
-            return d.parentName != "" && d.parentName != thisMac && names.contains(d.parentName)
+    private static func groups<D: ListedDevice>(_ list: [D], thisMac: String?, sorted: Bool) -> [[D]] {
+        let parents = list.indices.map { parent(of: $0, in: list, thisMac: thisMac) }
+        var visited = Set<Int>()
+        var groups = [[D]]()
+        func append(_ index: Int, to group: inout [D]) {
+            guard visited.insert(index).inserted else { return }
+            group.append(list[index])
+            for child in list.indices where parents[child] == index { append(child, to: &group) }
         }
-        var groups: [[D]] = []
-        var grouped = Set<Int>()
-        for index in list.indices where !isChild(list[index]) && grouped.insert(index).inserted {
-            var group = [list[index]]
-            for child in list.indices where isChild(list[child]) && list[child].parentName == list[index].deviceName {
-                if grouped.insert(child).inserted { group.append(list[child]) }
-            }
+        func start(_ index: Int) {
+            guard !visited.contains(index) else { return }
+            var group = [D]()
+            append(index, to: &group)
             groups.append(group)
         }
+        if !sorted, let thisMac {
+            for i in list.indices where list[i].parentName == thisMac && list[i].remoteNodeID == nil { start(i) }
+        }
+        for index in list.indices where parents[index] == nil && (sorted || list[index].parentName.isEmpty) {
+            start(index)
+        }
+        // Legacy orphans and malformed cycles must not make any device vanish.
+        for index in list.indices { start(index) }
+        return groups
+    }
+
+    static func nested<D: ListedDevice>(_ list: [D], thisMac: String?) -> [D] {
+        groups(list, thisMac: thisMac, sorted: false).flatMap { $0 }
+    }
+
+    /// Sort groups with their children; every distinct device remains present.
+    static func sorted<D: ListedDevice>(_ list: [D], order: String, thisMac: String?, reversed: Bool = false) -> [D] {
+        if order == "default" { return list }
+        var groups = groups(list, thisMac: thisMac, sorted: true)
         func lowestLevel(_ group: [D]) -> Int? {
             return group.filter { $0.hasBattery }.map { $0.batteryLevel }.min()
         }
@@ -76,7 +93,7 @@ enum DeviceOrder {
             return byName(a, b)
         }
         if reversed { groups.reverse() }
-        if let mac = groups.firstIndex(where: { $0[0].deviceID == macID && $0[0].deviceName == thisMac }) {
+        if let mac = groups.firstIndex(where: { $0[0].deviceID == macID && $0[0].remoteNodeID == nil && $0[0].deviceName == thisMac }) {
             groups.insert(groups.remove(at: mac), at: 0)
         }
         return groups.flatMap { $0 }

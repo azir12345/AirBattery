@@ -21,25 +21,13 @@ struct BatteryView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 1.5, style: .continuous))
                 }.offset(x:2)
             }
-            //.frame(width: 25.5, height: 12, alignment: .leading)
-            if item.deviceID == "@MacInternalBattery" {
-                if item.acPowered {
-                    Image("batt_" + ((item.isCharging != 0 || item.isCharged) ? "bolt" : "plug") + "_mask")
-                        .blendMode(.destinationOut)
-                        .offset(x:-1.5)
-                    Image("batt_" + ((item.isCharging != 0 || item.isCharged) ? "bolt" : "plug"))
-                        .offset(x:-1.5)
-                        .foregroundColor(.blackWhite)
-                }
-            }else{
-                if item.isCharging != 0 {
-                    Image("batt_" + ((item.isCharging == 5 && !item.isKDEAndroid) ? "plug" : "bolt") + "_mask")
-                        .blendMode(.destinationOut)
-                        .offset(x:-1.5)
-                    Image("batt_" + ((item.isCharging == 5 && !item.isKDEAndroid) ? "plug" : "bolt"))
-                        .offset(x:-1.5)
-                        .foregroundColor(.blackWhite)
-                }
+            if let badge = item.powerState().presentationAsset(source: item.batterySource) {
+                Image("batt_" + badge + "_mask")
+                    .blendMode(.destinationOut)
+                    .offset(x: -1.5)
+                Image("batt_" + badge)
+                    .offset(x: -1.5)
+                    .foregroundColor(.blackWhite)
             }
         }.compositingGroup()
     }
@@ -89,10 +77,10 @@ struct mainBatteryView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 1.5, style: .continuous))
                                 .offset(x:2)
                             if item.acPowered {
-                                Image("batt_" + ((item.isCharging || item.isCharged) ? "bolt" : "plug") + "_mask")
+                                Image("batt_" + (item.isCharging ? "bolt" : "plug") + "_mask")
                                     .blendMode(.destinationOut)
                                     .offset(x:6)
-                                Image("batt_" + ((item.isCharging || item.isCharged) ? "bolt" : "plug"))
+                                Image("batt_" + (item.isCharging ? "bolt" : "plug"))
                                     .offset(x:6)
                                     .foregroundColor(.blackWhite)
                             }
@@ -132,10 +120,10 @@ struct mainBatteryView: View {
                             }
                         } else {
                             if item.acPowered {
-                                Image("batt_" + ((item.isCharging || item.isCharged) ? "bolt" : "plug") + "_mask")
+                                Image("batt_" + (item.isCharging ? "bolt" : "plug") + "_mask")
                                     .blendMode(.destinationOut)
                                     .offset(x:6.5)
-                                Image("batt_" + ((item.isCharging || item.isCharged) ? "bolt" : "plug"))
+                                Image("batt_" + (item.isCharging ? "bolt" : "plug"))
                                     .offset(x:6.5)
                                     .foregroundColor(.blackWhite)
                             }
@@ -206,7 +194,7 @@ struct BatteryLevelView: View {
                         .font(.system(size: item.batteryLevel > 99 ? 10 : 11, weight: .medium))
                         .tracking(item.batteryLevel > 99 ? -0.3 : 0)
                         .offset(y: item.batteryLevel > 99 ? 0.4 : 0.5)
-                    Image((item.isCharging || item.isCharged) ? "bolt.fill" : "powerplug.portrait.fill")
+                    Image(item.isCharging ? "bolt.fill" : "powerplug.portrait.fill")
                         .resizable().scaledToFit()
                         .frame(width: 5)
                         .padding(.leading, 1)

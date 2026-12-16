@@ -7,6 +7,8 @@ private struct Item: ListedDevice, Equatable {
     var deviceName: String
     var batteryLevel: Int
     var parentName = ""
+    var parentDeviceID: String?
+    var remoteNodeID: String?
 }
 
 final class DeviceOrderTests: XCTestCase {
@@ -22,12 +24,22 @@ final class DeviceOrderTests: XCTestCase {
         XCTAssertEqual(DeviceOrder.nested([watch, mouse, iPhone], thisMac: "MacBook Pro"), [mouse, iPhone, watch])
     }
 
-    func testTwoParentsWithTheSameNameDontDuplicateTheChild() {
-        // 2026-10-31: an old iPhone being reset, called "iPhone" like the current one
+    func testUnprovenParentDoesNotAttachToEitherSameName() {
         let nested = DeviceOrder.nested([iPhone, watch, oldIPhone], thisMac: "MacBook Pro")
-        XCTAssertEqual(nested, [iPhone, watch, oldIPhone])
+        XCTAssertEqual(nested, [iPhone, oldIPhone, watch])
         let sorted = DeviceOrder.sorted([mac] + nested, order: "levelDesc", thisMac: "MacBook Pro")
-        XCTAssertEqual(names(sorted), ["MacBook Pro 77", "iPhone 90", "Apple Watch 93", "iPhone 85"])
+        XCTAssertEqual(names(sorted), ["MacBook Pro 77", "Apple Watch 93", "iPhone 90", "iPhone 85"])
+    }
+
+    func testParentIDUsesExactIdentityWithinTheSameNode() {
+        var identified = watch
+        identified.parentDeviceID = oldIPhone.deviceID
+        XCTAssertEqual(DeviceOrder.nested([iPhone, identified, oldIPhone], thisMac: nil), [iPhone, oldIPhone, identified])
+        var remotePhone = oldIPhone
+        remotePhone.remoteNodeID = "origin-a"
+        var remoteWatch = identified
+        remoteWatch.remoteNodeID = "origin-b"
+        XCTAssertEqual(DeviceOrder.nested([remoteWatch, remotePhone, iPhone], thisMac: nil), [remotePhone, iPhone, remoteWatch])
     }
 
     func testOrphanChildIsKept() {

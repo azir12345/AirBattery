@@ -9,7 +9,7 @@
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>airbattery-plus</string>
+				<string>airbattery-plus-glass</string>
 			</array>
 		</dict>
 	</array>
@@ -27,9 +27,9 @@
 	<false/>
 	<key>OSAScriptingDefinition</key>
 	<string>Scriptable</string>
-	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/MsieurPafi/AirBattery-Plus/main/appcast.xml</string>
-	<key>SUPublicEDKey</key>
-	<string>uUnzqQIUgDEL6VMjBtNE8PfnsYDMrS8Tx/Kr6w8R7H8=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
 </dict>
 </plist>

@@ -107,7 +107,7 @@ class IDeviceBattery {
         if d.deviceType == "iPad" && readPencil {
             // Same refresh interval as the other devices, and one read per iPad at a time:
             // it ran at every 15 s scan, with an idevicesyslog lasting up to 11 × interval s.
-            let pencilID = "Pencil_" + d.deviceID
+            let pencilID = "Pencil_" + DeviceIdentity.normalizedID(d.deviceID)
             if let pencil = AirBatteryModel.getByID(pencilID), Date().timeIntervalSince1970 - pencil.lastUpdate < Double(60 * updateInterval) { return }
             stateLock.lock()
             if pencilReads.contains(d.deviceID) { stateLock.unlock(); return }
@@ -120,7 +120,9 @@ class IDeviceBattery {
                         if let level = json["level"] as? Int, let model = json["model"] as? String, let vendor = json["vendor"] as? String {
                             let status = (json["status"] as? Int) ?? 0
                             Log.idevice.debug("Pencil of \(d.deviceName): \(result)")
-                            AirBatteryModel.updateDevice(Device(deviceID: "Pencil_"+d.deviceID, deviceType: vendor == "Apple" ? "ApplePencil" : "Pencil", deviceName: vendor == "Apple" ? "Apple Pencil" : "Pencil", deviceModel: model, batteryLevel: level, isCharging: status, parentName: d.deviceName, lastUpdate: Date().timeIntervalSince1970))
+                            var pencil = Device(deviceID: "Pencil_"+DeviceIdentity.normalizedID(d.deviceID), deviceType: vendor == "Apple" ? "ApplePencil" : "Pencil", deviceName: vendor == "Apple" ? "Apple Pencil" : "Pencil", deviceModel: model, batteryLevel: level, isCharging: status, parentName: d.deviceName, lastUpdate: Date().timeIntervalSince1970, batterySource: type == "-n" ? .wifi : .usb, parentDeviceID: d.deviceID)
+                            if status == 1 { pencil.recordPower(.charging) }
+                            AirBatteryModel.updateDevice(pencil)
                         }
                     }
                 }
@@ -140,7 +142,7 @@ class IDeviceBattery {
     /// Reads "BatteryCurrentCapacity" and "BatteryIsCharging" from ideviceinfo or comptest
     /// output. Returns nil instead of crashing when a field is missing or malformed: these
     /// lines come from external tools whose format may change.
-    static func parseBattery(_ lines: [String]) -> (level: Int, charging: Bool, state: Int)? {
+    static func parseBattery(_ lines: [String]) -> BatteryParsing.IDeviceReading? {
         return BatteryParsing.ideviceBattery(lines)
     }
 
@@ -154,6 +156,8 @@ class IDeviceBattery {
         // Each read is logged, to see how often a device is really read over Wi-Fi: an idle
         // iPhone is only reachable a few seconds at a time (JOURNAL 2026-10-25 suite 33).
         let via = connectType == "-n" ? "Wi-Fi" : "USB"
+        let source: BatterySource = connectType == "-n" ? .wifi : .usb
+        let powerLifetime = min(600, max(90, 60 * Double(updateInterval) + 45))
         if connectType == "" { _ = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/wificonnection", arguments: ["-u", id, "true"]) }
         if let deviceInfo = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/ideviceinfo", arguments: [connectType, "-u", id]){
             let i = deviceInfo.components(separatedBy: .newlines)
@@ -162,7 +166,8 @@ class IDeviceBattery {
                let type = i.filter({ $0.contains("DeviceClass") }).first?.components(separatedBy: ": ").last {
                 if let batteryInfo = process(path: "\(Bundle.main.resourcePath!)/libimobiledevice/bin/ideviceinfo", arguments: [connectType, "-u", id, "-q", "com.apple.mobile.battery"]) {
                     if let battery = IDeviceBattery.parseBattery(batteryInfo.components(separatedBy: .newlines)) {
-                        let device = Device(deviceID: id, deviceType: type, deviceName: deviceName, deviceModel: model, batteryLevel: battery.level, isCharging: battery.state, lastUpdate: lastUpdate)
+                        var device = Device(deviceID: id, deviceType: type, deviceName: deviceName, deviceModel: model, batteryLevel: battery.level, isCharging: battery.state, lastUpdate: lastUpdate, batterySource: source)
+                        device.recordPower(battery.power, validFor: powerLifetime, reportsNotCharging: battery.chargingFlag == false)
                         AirBatteryModel.updateDevice(device)
                         // An iPad first seen now should not have to wait for another scan.
                         if AirBatteryModel.getByID(id) != nil { getPencil(d: device, type: connectType) }
@@ -175,7 +180,9 @@ class IDeviceBattery {
                                let watchName = w.filter({ $0.contains("DeviceName") }).first?.components(separatedBy: ": ").last,
                                let watchModel = w.filter({ $0.contains("ProductType") }).first?.components(separatedBy: ": ").last,
                                let watchBattery = IDeviceBattery.parseBattery(w) {
-                                AirBatteryModel.updateDevice(Device(deviceID: watchID, deviceType: "Watch", deviceName: watchName, deviceModel: watchModel, batteryLevel: watchBattery.level, isCharging: watchBattery.state, parentName: deviceName, lastUpdate: lastUpdate))
+                                var watch = Device(deviceID: watchID, deviceType: "Watch", deviceName: watchName, deviceModel: watchModel, batteryLevel: watchBattery.level, isCharging: watchBattery.state, parentName: deviceName, lastUpdate: lastUpdate, batterySource: .watchRelay, parentDeviceID: id)
+                                watch.recordPower(watchBattery.power, validFor: powerLifetime, reportsNotCharging: watchBattery.chargingFlag == false)
+                                AirBatteryModel.updateDevice(watch)
                                 Log.idevice.notice("Read Watch \(watchName) through \(deviceName) over \(via, privacy: .public): \(watchBattery.level, privacy: .public)%\(IDeviceBattery.describe(watchBattery.state), privacy: .public)")
                             } else {
                                 Log.idevice.error("Could not parse Watch battery info for \(deviceName)")

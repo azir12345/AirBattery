@@ -54,10 +54,11 @@ final class KDEBatteryBridge: ObservableObject {
             guard peer.updated != nil, let reading = KDEReading(id: peer.id, paired: peer.paired,
                 connected: peer.connected, level: peer.level, plugged: peer.plugged) else { continue }
             let tablet = peer.type == "tablet"
-            let device = Device(deviceID: reading.deviceID, deviceType: tablet ? "AndroidTablet" : "AndroidPhone",
+            var device = Device(deviceID: reading.deviceID, deviceType: tablet ? "AndroidTablet" : "AndroidPhone",
                 deviceName: peer.name, batteryLevel: reading.level,
                 isCharging: reading.power == .pluggedIn ? 5 : 0, acPowered: reading.power == .pluggedIn,
-                lastUpdate: now)
+                lastUpdate: now, batterySource: .kdeConnect)
+            device.recordPower(reading.power, validFor: 150)
             live.insert(reading.deviceID)
             AirBatteryModel.updateDevice(device)
         }

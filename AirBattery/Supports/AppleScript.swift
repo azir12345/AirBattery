@@ -37,8 +37,8 @@ class getUsage: NSScriptCommand {
         if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
         let ncFiles = getFiles(withExtension: "json", in: ncFolder)
         for ncFile in ncFiles { allDevices += AirBatteryModel.ncGetAll(url: ncFile) }
-        for d in allDevices { if DeviceIdentity.sameName(d.deviceName, device) { return d.batteryLevel } }
-        return -1
+        let matches = allDevices.filter { DeviceIdentity.sameName($0.deviceName, device) }
+        return matches.count == 1 ? matches[0].batteryLevel : -1
     }
 }
 
@@ -50,7 +50,13 @@ class getStatus: NSScriptCommand {
         if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
         let ncFiles = getFiles(withExtension: "json", in: ncFolder)
         for ncFile in ncFiles { allDevices += AirBatteryModel.ncGetAll(url: ncFile) }
-        for d in allDevices { if DeviceIdentity.sameName(d.deviceName, device) { return d.isCharging } }
-        return -1
+        let matches = allDevices.filter { DeviceIdentity.sameName($0.deviceName, device) }
+        guard matches.count == 1 else { return -1 }
+        switch matches[0].powerState() {
+        case .charging: return 1
+        case .pluggedIn: return 5
+        case .unplugged: return 0
+        case .unknown: return -1
+        }
     }
 }

@@ -192,14 +192,13 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     var peripherals: [CBPeripheral?] = []
     var otherAppleDevices: Set<UUID> = []
-    var bleDevicesLevel: [String:UInt8] = [:]
-    var bleDevicesVendor: [String:String] = [:]
-    /// Models of the other BLE devices (Device Information service), by name: the model, the
+    var bleDevicesVendor: [UUID:String] = [:]
+    /// Models of the other BLE devices (Device Information service), by identifier: the model, the
     /// vendor and the battery level arrive in any order (see applyReportedModel).
-    var bleDevicesModel: [String:String] = [:]
-    /// Models of the iPhones and iPads read over Bluetooth, by name: the model may arrive before
+    var bleDevicesModel: [UUID:String] = [:]
+    /// Models of the iPhones and iPads read over Bluetooth, by identifier: the model may arrive before
     /// the battery level, when the device isn't listed yet.
-    var iosModels: [String:String] = [:]
+    var iosModels: [UUID:String] = [:]
     var scanTimer: Timer?
     private var discoveredIOSPeripherals: [UUID: CBPeripheral] = [:]
     /// Generic BLE peripherals ("Discover more BLE devices") that turned out to have no
@@ -286,11 +285,8 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             let identifier = peripheral.identifier
             guard let name = peripheral.name, !AirBatteryModel.checkIfBlocked(name: name) else { continue }
             if isIOSConnection(identifier) || otherAppleDevices.contains(identifier) { continue }
-            if let device = AirBatteryModel.getByName(name) {
-                // Another source (IOKit, system_profiler, logs) already reports this device.
-                if device.deviceID != identifier.uuidString { continue }
-                if now - device.lastUpdate < refreshAge { continue }
-            }
+            if let device = AirBatteryModel.getByID(identifier.uuidString),
+               now - device.lastUpdate < refreshAge { continue }
             retainPeripheral(peripheral)
             // If macOS took ownership while we were probing, a stale timer must
             // never tear down its connection.
@@ -302,6 +298,7 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                     .first(where: { $0.uuid == batteryService })?
                     .characteristics?.first(where: { $0.uuid == CBUUID(string: "2A19") })
                 if let level = level {
+                    observeConnectedBattery(peripheral, level)
                     peripheral.readValue(for: level)
                 } else {
                     peripheral.discoverServices(connectedPeripheralServices)
@@ -310,6 +307,16 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 centralManager.connect(peripheral, options: nil)
             }
         }
+    }
+
+    // Only subscribe on a connection already held by macOS. Never start a
+    // new probe or pair a device to enable notifications. The scan remains
+    // a fallback for read-only characteristics or refused subscriptions.
+    private func observeConnectedBattery(_ peripheral: CBPeripheral, _ value: CBCharacteristic) {
+        guard readBTDevice, systemConnectedPeripherals.contains(peripheral.identifier),
+              value.uuid == CBUUID(string: "2A19"), !value.isNotifying,
+              value.properties.contains(.notify) || value.properties.contains(.indicate) else { return }
+        peripheral.setNotifyValue(true, for: value)
     }
 
     func refreshIOSDevices() {
@@ -414,7 +421,7 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 if data[0] != 0x4c || data[1] != 0x00 {
                     //获取非Apple的普通BLE设备数据
                     if readBLEDevice && !knownNonBatteryPeripherals.contains(peripheral.identifier) {
-                        if let device = AirBatteryModel.getByName(deviceName) {
+                        if let device = AirBatteryModel.getByID(peripheral.identifier.uuidString) {
                             if now - device.lastUpdate > refreshAge { get = true } } else { get = true }
                     }
                 } else {
@@ -425,11 +432,6 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                             if iosConnectionPolicy.isAuthorized(peripheral.identifier) {
                                 if let device = AirBatteryModel.getByID(peripheral.identifier.uuidString) {
                                     if now - device.lastUpdate > refreshAge { connectIOSPeripheral(peripheral) }
-                                } else if let device = AirBatteryModel.getByName(deviceName) {
-                                    // Read over USB or Wi-Fi (by its UDID): Bluetooth only takes over
-                                    // when that source has gone quiet. Connecting every minute anyway
-                                    // made both sources re-read the iPhone (AUDIT-2026-10-25, 1.6).
-                                    if now - device.lastUpdate > 3 * Double(60 * updateInterval) { connectIOSPeripheral(peripheral) }
                                 } else {
                                     connectIOSPeripheral(peripheral)
                                 }
@@ -535,6 +537,7 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 if characteristic.uuid == CBUUID(string: "2A19") || characteristic.uuid == CBUUID(string: "2A24") || characteristic.uuid == CBUUID(string: "2A29") {
                     clear = false
                     if isIOSConnection { iosReadsRemaining[identifier, default: 0] += 1 }
+                    observeConnectedBattery(peripheral, characteristic)
                     peripheral.readValue(for: characteristic)
                 }
             }
@@ -570,6 +573,11 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         if isIOSConnection && error != nil { iosConnectionsWithErrors.insert(identifier) }
 
         if error == nil && characteristic.uuid == CBUUID(string: "2A19"){
+            if systemConnectedPeripherals.contains(identifier),
+               !readBTDevice || peripheral.name.map({ AirBatteryModel.checkIfBlocked(name: $0) }) == true {
+                if characteristic.isNotifying { peripheral.setNotifyValue(false, for: characteristic) }
+                return
+            }
             if let data = characteristic.value, let deviceName = peripheral.name {
                 let now = Date().timeIntervalSince1970
                 guard !data.isEmpty else {
@@ -585,30 +593,26 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 }
                 if isIOSConnection { iosBatteryReadSucceeded.insert(identifier) }
                 knownNonBatteryPeripherals.remove(identifier)
-                var charging = 0
-                //if let lastLevel = bleDevicesLevel[deviceName], cStatusOfBLE {
-                if let lastLevel = bleDevicesLevel[deviceName] {
-                    if level > lastLevel { charging = 1 }
-                    //if level < lastLevel { charging = 0 }
-                }
-                bleDevicesLevel[deviceName] = data[0]
-                if var device = AirBatteryModel.getByName(deviceName) {
-                    // Keep the UDID of an iPhone or iPad also read over USB or Wi-Fi: that source
-                    // finds it by this ID, and would otherwise re-read it every 15 s.
-                    if !isIOSConnection { device.deviceID = peripheral.identifier.uuidString }
+                // GATT Battery Level contains only a percentage. Changes in percent
+                // do not tell us whether external power is present.
+                var device = AirBatteryModel.getByID(identifier.uuidString) ??
+                    Device(deviceID: identifier.uuidString, deviceType: "general_bt", deviceName: deviceName,
+                           batteryLevel: level, isCharging: 0, lastUpdate: now)
+                // A headset's aggregate GATT percentage is not the advertised case battery.
+                if device.deviceType != "ap_case" {
+                    device.deviceName = deviceName
                     device.batteryLevel = level
                     device.lastUpdate = now
-                    // A device first read before system_profiler listed it (just reconnected)
-                    // got the generic type, and kept the Bluetooth icon for good.
-                    if device.deviceType == "general_bt" { device.deviceType = isIOSConnection ? iosType(deviceName) : getType(deviceName) }
-                    if isIOSConnection, device.deviceModel == nil, let model = iosModels[deviceName] {
-                        device.deviceType = iosType(deviceName)
+                    device.batterySource = .bluetooth
+                    device.powerReading = nil
+                    device.isCharging = 0
+                    if device.deviceType == "general_bt" {
+                        device.deviceType = isIOSConnection ? iosType(deviceName, identifier) : getType(deviceName)
+                    }
+                    if isIOSConnection, let model = iosModels[identifier] {
+                        device.deviceType = iosType(deviceName, identifier)
                         device.deviceModel = model
                     }
-                    if charging != -1 { device.isCharging = charging }
-                    AirBatteryModel.updateDevice(device)
-                } else {
-                    let device = Device(deviceID: peripheral.identifier.uuidString, deviceType: isIOSConnection ? iosType(deviceName) : getType(deviceName), deviceName: deviceName, deviceModel: isIOSConnection ? iosModels[deviceName] : nil, batteryLevel: level, isCharging: charging, lastUpdate: now)
                     AirBatteryModel.updateDevice(device)
                 }
                 if !isIOSConnection { applyReportedModel(deviceName, identifier) }
@@ -628,9 +632,9 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             // first between the model and the vendor (the type stayed generic otherwise), and
             // its icon. Kept when the device isn't listed yet: the battery level adds it.
             if isIOSConnection, let model = characteristic.value?.ascii(), let deviceName = peripheral.name {
-                iosModels[deviceName] = model
-                if var device = AirBatteryModel.getByName(deviceName), device.deviceModel != model {
-                    device.deviceType = iosType(deviceName)
+                iosModels[identifier] = model
+                if var device = AirBatteryModel.getByID(identifier.uuidString), device.deviceModel != model {
+                    device.deviceType = iosType(deviceName, identifier)
                     device.deviceModel = model
                     AirBatteryModel.updateDevice(device)
                 }
@@ -638,7 +642,7 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 return
             }
             if let data = characteristic.value, let model = data.ascii(), let deviceName = peripheral.name {
-                bleDevicesModel[deviceName] = model
+                bleDevicesModel[identifier] = model
                 applyReportedModel(deviceName, identifier)
             }
         }
@@ -648,7 +652,7 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             if let deviceName = peripheral.name {
                 //Apple = Apple Inc.
                 if let data = characteristic.value, let vendor = data.ascii() {
-                    bleDevicesVendor[deviceName] = vendor
+                    bleDevicesVendor[identifier] = vendor
                     if !isIOSConnection { applyReportedModel(deviceName, identifier) }
                 }
             }
@@ -771,15 +775,6 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         UserDefaults.standard.set(authorizedIOSDevices, forKey: Self.authorizedIOSDevicesKey)
     }
     
-    func getLevel(_ name: String, _ side: String) -> UInt8 {
-        guard let device = SPBluetoothDataModel.shared.connectedDevices.first(where: { $0.name == name }),
-              ((device.info["device_vendorID"] as? String)?.lowercased() ?? "0x004c") == "0x004c",
-              let level = device.info["device_batteryLevel" + side] as? String else { return 255 }
-        guard let value = UInt8(level.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)),
-              value <= 100 else { return 255 }
-        return value
-    }
-    
     /// Services read on a device macOS keeps connected: battery, and Device Information for its
     /// model (an Apple Vision Pro kept the generic Bluetooth icon without it).
     private let connectedPeripheralServices = [CBUUID(string: "180F"), CBUUID(string: "180A")]
@@ -790,19 +785,18 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     /// icon. Other vendors keep their type from system_profiler (refreshed at each battery read
     /// while it's generic): setting it here again could only turn it back into the generic one.
     func applyReportedModel(_ name: String, _ identifier: UUID) {
-        guard bleDevicesVendor[name] == "Apple Inc.", let model = bleDevicesModel[name] else { return }
+        guard bleDevicesVendor[identifier] == "Apple Inc.", let model = bleDevicesModel[identifier] else { return }
         if model.contains("Watch") { otherAppleDevices.insert(identifier) }
-        guard var device = AirBatteryModel.getByName(name), device.deviceModel != model else { return }
+        guard var device = AirBatteryModel.getByID(identifier.uuidString), device.deviceModel != model else { return }
         device.deviceType = model.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "\\d", with: "", options: .regularExpression, range: nil)
         device.deviceModel = model
-        device.lastUpdate = Date().timeIntervalSince1970
         AirBatteryModel.updateDevice(device)
     }
 
     /// Type of an iPhone or iPad connected over Bluetooth: from its model once read, else from
     /// its name (it isn't in system_profiler's list, so getType() gave the generic Bluetooth type).
-    func iosType(_ name: String) -> String {
-        if let model = iosModels[name] { return model.hasPrefix("iPad") ? "iPad" : "iPhone" }
+    func iosType(_ name: String, _ identifier: UUID) -> String {
+        if let model = iosModels[identifier] { return model.hasPrefix("iPad") ? "iPad" : "iPhone" }
         return name.lowercased().contains("ipad") ? "iPad" : "iPhone"
     }
 
@@ -823,7 +817,7 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             let flip = (strtoul(String(dataHex[index]), nil, 16) & 0x02) == 0
             let deviceID = peripheral.identifier.uuidString
             var model = (messageType == "open" ? getHeadphoneModel(String(format: "%02x%02x", data[6], data[5])) : "Airpods Pro 2")
-            if let Case = AirBatteryModel.getByName(deviceName + " (Case)".local) { model = Case.deviceModel ?? model }
+            if messageType != "open", let Case = AirBatteryModel.getByID(deviceID), Case.deviceType == "ap_case" { model = Case.deviceModel ?? model }
             // On macOS 26 the advertised name of AirPods can come back as "iPhone" (upstream
             // #172). The model decoded from this same packet is reliable: prefer it then.
             if model != "Headphones", deviceName.lowercased().contains("iphone") || deviceName.lowercased().contains("ipad") {
@@ -833,34 +827,40 @@ class BLEBattery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             let box = BatteryParsing.earbud(data[messageType == "open" ? 16 : 12])
             let left = BatteryParsing.earbud(data[messageType == "open" ? (flip ? 15 : 14) : 13])
             let right = BatteryParsing.earbud(data[messageType == "open" ? (flip ? 14 : 15) : 14])
-            let caseLevel = box?.level ?? getLevel(deviceName, "Case")
+            func publishEarbud(_ observation: Device) {
+                var device = observation
+                if device.isCharging != 0 { device.recordPower(.charging) }
+                else { device.recordPower(.unknown, reportsNotCharging: true) }
+                AirBatteryModel.updateDevice(device)
+            }
+            let caseLevel = box?.level ?? 255
             let caseCharging = box?.charging ?? 0
-            var leftLevel = left?.level ?? getLevel(deviceName, "Left")
+            var leftLevel = left?.level ?? 255
             let leftCharging = left?.charging ?? 0
-            var rightLevel = right?.level ?? getLevel(deviceName, "Right")
+            var rightLevel = right?.level ?? 255
             let rightCharging = right?.charging ?? 0
 
             if !deviceName.lowercased().contains("airpods max") &&
                 !["Airpods Max", "Beats Solo Pro", "Beats Solo 3", "Beats Studio Pro"].contains(model) {
-                if caseLevel != 255 { AirBatteryModel.updateDevice(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName + " (Case)".local, deviceModel: model, batteryLevel: Int(caseLevel), isCharging: caseCharging, lastUpdate: now)) }
+                if caseLevel != 255 { publishEarbud(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName + " (Case)".local, deviceModel: model, batteryLevel: Int(caseLevel), isCharging: caseCharging, lastUpdate: now, batterySource: .bluetooth)) }
                 
                 if !ud.bool(forKey: "alwaysSeparateEarbuds") && leftLevel != 255 && rightLevel != 255 && (abs(Int(leftLevel) - Int(rightLevel)) < twsMerge) && leftCharging == rightCharging {
-                    AirBatteryModel.hideDevice(deviceName + " 🄻")
-                    AirBatteryModel.hideDevice(deviceName + " 🅁")
-                    AirBatteryModel.updateDevice(Device(deviceID: deviceID + "_All", deviceType: "ap_pod_all", deviceName: deviceName + " 🄻🅁", deviceModel: model, batteryLevel: Int(min(leftLevel, rightLevel)), isCharging: leftCharging, isHidden: false, parentName: deviceName + " (Case)".local, lastUpdate: now))
+                    AirBatteryModel.hideDevice(id: deviceID + "_Left")
+                    AirBatteryModel.hideDevice(id: deviceID + "_Right")
+                    publishEarbud(Device(deviceID: deviceID + "_All", deviceType: "ap_pod_all", deviceName: deviceName + " 🄻🅁", deviceModel: model, batteryLevel: Int(min(leftLevel, rightLevel)), isCharging: leftCharging, isHidden: false, parentName: deviceName + " (Case)".local, lastUpdate: now, batterySource: .bluetooth, parentDeviceID: deviceID))
                 } else {
-                    AirBatteryModel.hideDevice(deviceName + " 🄻🅁")
-                    if leftLevel != 255 { AirBatteryModel.updateDevice(Device(deviceID: deviceID + "_Left", deviceType: "ap_pod_left", deviceName: deviceName + " 🄻", deviceModel: model, batteryLevel: Int(leftLevel), isCharging: leftCharging, isHidden: false, parentName: deviceName + " (Case)".local ,lastUpdate: now)) }
-                    if rightLevel != 255 { AirBatteryModel.updateDevice(Device(deviceID: deviceID + "_Right", deviceType: "ap_pod_right", deviceName: deviceName + " 🅁", deviceModel: model, batteryLevel: Int(rightLevel), isCharging: rightCharging, isHidden: false, parentName: deviceName + " (Case)".local, lastUpdate: now)) }
+                    AirBatteryModel.hideDevice(id: deviceID + "_All")
+                    if leftLevel != 255 { publishEarbud(Device(deviceID: deviceID + "_Left", deviceType: "ap_pod_left", deviceName: deviceName + " 🄻", deviceModel: model, batteryLevel: Int(leftLevel), isCharging: leftCharging, isHidden: false, parentName: deviceName + " (Case)".local, lastUpdate: now, batterySource: .bluetooth, parentDeviceID: deviceID)) }
+                    if rightLevel != 255 { publishEarbud(Device(deviceID: deviceID + "_Right", deviceType: "ap_pod_right", deviceName: deviceName + " 🅁", deviceModel: model, batteryLevel: Int(rightLevel), isCharging: rightCharging, isHidden: false, parentName: deviceName + " (Case)".local, lastUpdate: now, batterySource: .bluetooth, parentDeviceID: deviceID)) }
                 }
             } else {
                 guard leftLevel != 255 || rightLevel != 255 else { return }
                 if model == "Beats Studio Pro" && rightLevel != 255 {
-                    AirBatteryModel.updateDevice(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName, deviceModel: model, batteryLevel: Int(rightLevel), isCharging: rightCharging, lastUpdate: now))
+                    publishEarbud(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName, deviceModel: model, batteryLevel: Int(rightLevel), isCharging: rightCharging, lastUpdate: now, batterySource: .bluetooth))
                 } else {
                     leftLevel = leftLevel != 255 ? leftLevel : 0
                     rightLevel = rightLevel != 255 ? rightLevel : 0
-                    AirBatteryModel.updateDevice(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName, deviceModel: model, batteryLevel: Int(max(rightLevel, leftLevel)), isCharging: rightCharging + leftCharging > 0 ? 1 : 0, lastUpdate: now))
+                    publishEarbud(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName, deviceModel: model, batteryLevel: Int(max(rightLevel, leftLevel)), isCharging: rightCharging + leftCharging > 0 ? 1 : 0, lastUpdate: now, batterySource: .bluetooth))
                 }
             }
             //print("Type: \(messageType), C:\(caseLevel), L:\(leftLevel), R:\(rightLevel), Flip:\(messageType == "open" ? "\(flip)" : "none")")

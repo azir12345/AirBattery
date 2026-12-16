@@ -134,7 +134,7 @@ class MultipeerService: ObservableObject {
 
     /// This Mac's devices, as written to the other Macs' NearcastData folders.
     private func currentData() -> Data? {
-        var allDevices = AirBatteryModel.getAll().filter { !$0.isKDEAndroid }
+        var allDevices = AirBatteryModel.getAll().filter { $0.batterySource != .kdeConnect }
         allDevices.insert(ib2ab(InternalBattery.status), at: 0)
         return try? JSONEncoder().encode(allDevices)
     }

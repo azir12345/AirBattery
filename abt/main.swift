@@ -15,22 +15,16 @@ let ncFolder = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appen
 
 extension Device {
     func toItem() -> item {
-        var status = "?"
-        if isCharged || acPowered || (isCharging != 0) {
-            status = "+"
-        } else if isPaused {
-            status = "="
-        } else {
-            status = "-"
-        }
-        let stamp = realUpdate != 0.0 ? realUpdate : lastUpdate
-        // Minutes since the last update
-        let min = Int((Date().timeIntervalSince1970 - stamp) / 60)
+        let status: String
+        if powerState().usingExternalPower { status = "+" }
+        else if isPaused { status = "=" }
+        else if powerState() == .unplugged { status = "-" }
+        else { status = "?" }
         return item(
             device: deviceName,
             level: batteryLevel,
             status: status,
-            update: min
+            update: minutesSinceBatteryReading
         )
     }
 }

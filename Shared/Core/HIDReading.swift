@@ -20,12 +20,10 @@ struct HIDReading {
               (0...100).contains(record.level) else { return nil }
         let mac = DeviceIdentity.normalizedID(record.mac ?? "")
         let name = record.name ?? ""
-        // A reported BDA is authoritative. Without it, only accept an exact,
-        // unambiguous match, never a similarly named paired but disconnected device.
-        guard !mac.isEmpty || (!name.isEmpty && name != "<private>") else { return nil }
-        let matches = connected.filter {
-            !$0.id.isEmpty && (mac.isEmpty ? $0.name == name : DeviceIdentity.normalizedID($0.id) == mac)
-        }
+        // A unique connected name still doesn't prove which physical device
+        // wrote a cached log row. Only an explicit address can identify it.
+        guard mac.range(of: "^[0-9A-F]{2}(:[0-9A-F]{2}){5}$", options: .regularExpression) != nil else { return nil }
+        let matches = connected.filter { DeviceIdentity.normalizedID($0.id) == mac }
         guard let device = matches.first, matches.count == 1 else { return nil }
         let id = DeviceIdentity.normalizedID(device.id)
         let type = record.type.flatMap { $0.isEmpty ? nil : $0 } ?? "hid"

@@ -6,22 +6,34 @@
 import Foundation
 
 enum BatteryParsing {
-    /// Level and charging state from `ideviceinfo -q com.apple.mobile.battery` or `comptest`
-    /// output ("BatteryCurrentCapacity: 85", "BatteryIsCharging: true"). Nil if either is
-    /// missing or malformed: the tools' output must never crash the app.
-    /// `state` is the app's isCharging value: 1 charging, 5 plugged in but not (yet) charging,
-    /// 0 neither. An iPhone reports "ExternalConnected: true" as soon as it's plugged in, but
-    /// "BatteryIsCharging" only 15 s to over a minute later (measured on an iPhone 17).
-    static func ideviceBattery(_ lines: [String]) -> (level: Int, charging: Bool, state: Int)? {
+    struct IDeviceReading {
+        let level: Int
+        let power: DevicePowerState
+        let chargingFlag: Bool?
+        var charging: Bool { power == .charging }
+        var state: Int { charging ? 1 : (power == .pluggedIn ? 5 : 0) }
+    }
+
+    /// A valid level survives missing optional power fields. ExternalChargeCapable
+    /// describes capability, not a connected cable.
+    static func ideviceBattery(_ lines: [String]) -> IDeviceReading? {
         func value(_ key: String) -> String? {
-            return lines.first(where: { $0.contains(key) })?
-                .components(separatedBy: ": ").last?
-                .trimmingCharacters(in: .whitespaces)
+            for line in lines {
+                guard let split = line.firstIndex(of: ":"),
+                      line[..<split].trimmingCharacters(in: .whitespaces) == key else { continue }
+                return line[line.index(after: split)...].trimmingCharacters(in: .whitespaces)
+            }
+            return nil
         }
-        guard let levelText = value("BatteryCurrentCapacity"), let level = Int(levelText),
-              let chargingText = value("BatteryIsCharging"), let charging = Bool(chargingText) else { return nil }
-        let pluggedIn = value("ExternalConnected").flatMap { Bool($0) } ?? false
-        return (min(100, max(0, level)), charging, charging ? 1 : (pluggedIn ? 5 : 0))
+        guard let levelText = value("BatteryCurrentCapacity"), let level = Int(levelText) else { return nil }
+        let charging = value("BatteryIsCharging").flatMap { Bool($0) }
+        let external = value("ExternalConnected").flatMap { Bool($0) }
+        let power: DevicePowerState
+        if charging == true { power = .charging }
+        else if external == true { power = .pluggedIn }
+        else if external == false { power = .unplugged }
+        else { power = .unknown }
+        return IDeviceReading(level: min(100, max(0, level)), power: power, chargingFlag: charging)
     }
 }
 

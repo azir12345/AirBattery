@@ -8,9 +8,9 @@ final class CommunityPortTests: XCTestCase {
         HIDReading.parse(line, connected: connected ?? [mouse, key])
     }
 
-    func testMissingAddressRequiresUniqueConnectedName() {
+    func testMissingAddressCannotBorrowAConnectedDevicesIdentity() {
         let report = #"{"name":"Mouse","level":43,"mac":""}"#
-        XCTAssertEqual(parse(report)?.id, "AA:BB:CC:DD:EE:01")
+        XCTAssertNil(parse(report))
         XCTAssertNil(parse(report, connected: [key]))
         XCTAssertNil(parse(report, connected: [mouse, (key.id, mouse.name)]))
         XCTAssertNil(parse(#"{"name":"Mouse","level":12,"mac":"AA:BB:CC:DD:EE:03"}"#))

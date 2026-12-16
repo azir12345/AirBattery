@@ -108,7 +108,7 @@ class MagicBattery {
         return device?.info["device_minorType"] as? String ?? def
     }
     
-    func readMagicBattery(object: io_object_t) {
+    func readMagicBattery(object: io_object_t, legacyMagicType: String? = nil) {
         var mac = ""
         var type = "hid"
         var status = 0
@@ -128,24 +128,43 @@ class MagicBattery {
         if let percentProperty = IORegistryEntryCreateCFProperty(object, "BatteryPercent" as CFString, kCFAllocatorDefault, 0) {
             percent = percentProperty.takeRetainedValue() as? Int
         }
+        let vendorID = IORegistryEntryCreateCFProperty(object, "VendorID" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? Int
+        let productID = IORegistryEntryCreateCFProperty(object, "ProductID" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? Int
+        let hardwareType = DeviceIconCatalog.magicType(vendorID: vendorID, productID: productID,
+                                                       legacyAppleDriverType: legacyMagicType)
         if let productProperty = IORegistryEntryCreateCFProperty(object, "Product" as CFString, kCFAllocatorDefault, 0),
            let value = productProperty.takeRetainedValue() as? String {
             productName = value
             if productName.contains("Trackpad") { type = "Trackpad" }
             if productName.contains("Keyboard") { type = "Keyboard" }
-            if productName.contains("Mouse") { type = "MMouse" }
+            if productName.contains("Mouse") { type = "Mouse" }
             if productName.localizedCaseInsensitiveContains("Siri Remote") { type = "Remote" }
             if type == "hid" {
                 type = getDeviceType(mac, type)
                 if type.contains("Trackpad") { type = "Trackpad" }
                 if type.contains("Keyboard") { type = "Keyboard" }
-                if type.contains("Mouse") { type = "MMouse" }
+                if type.contains("Mouse") { type = "Mouse" }
             } else {
                 productName = getDeviceName(mac, productName)
             }
+            // The display name may be customized; only IORegistry hardware identity or an
+            // Apple-specific legacy service assigns a Magic accessory type.
+            if let hardwareType { type = hardwareType }
         }
-        if let percent, (0...100).contains(percent), !productName.isEmpty, !productName.contains("Internal") {
-            AirBatteryModel.updateDevice(Device(deviceID: mac, deviceType: type, deviceName: productName, batteryLevel: percent, isCharging: status, parentName: deviceName, lastUpdate: lastUpdate))
+        if let percent, (0...100).contains(percent), !mac.isEmpty, !productName.isEmpty, !productName.contains("Internal") {
+            let charging = IORegistryEntryCreateCFProperty(object, "BatteryIsCharging" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? Bool
+            let external = IORegistryEntryCreateCFProperty(object, "ExternalConnected" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? Bool
+            var device = Device(deviceID: mac, deviceType: type, deviceName: productName, batteryLevel: percent,
+                                isCharging: status, parentName: deviceName, lastUpdate: lastUpdate, batterySource: .systemBluetooth)
+            if charging == true || status == 1 { device.recordPower(.charging) }
+            else if external == true || status == 5 { device.recordPower(.pluggedIn) }
+            else if external == false { device.recordPower(.unplugged) }
+            else if charging == false { device.recordPower(.unknown, reportsNotCharging: true) }
+            AirBatteryModel.updateDevice(device)
         }
     }
 
@@ -181,7 +200,7 @@ class MagicBattery {
         if KERN_SUCCESS == kernResult {
             repeat {
                 object = IOIteratorNext(serialPortIterator)
-                if object != 0 { readMagicBattery(object: object); IOObjectRelease(object) }
+                if object != 0 { readMagicBattery(object: object, legacyMagicType: "MagicKeyboard"); IOObjectRelease(object) }
             } while object != 0
             IOObjectRelease(object)
         }
@@ -198,7 +217,7 @@ class MagicBattery {
         if KERN_SUCCESS == kernResult {
             repeat {
                 object = IOIteratorNext(serialPortIterator)
-                if object != 0 { readMagicBattery(object: object); IOObjectRelease(object) }
+                if object != 0 { readMagicBattery(object: object, legacyMagicType: "MagicTrackpad"); IOObjectRelease(object) }
             } while object != 0
             IOObjectRelease(object)
         }
@@ -215,7 +234,7 @@ class MagicBattery {
         if KERN_SUCCESS == kernResult {
             repeat {
                 object = IOIteratorNext(serialPortIterator)
-                if object != 0 { readMagicBattery(object: object); IOObjectRelease(object) }
+                if object != 0 { readMagicBattery(object: object, legacyMagicType: "MMouse"); IOObjectRelease(object) }
             } while object != 0
             IOObjectRelease(object)
         }
@@ -229,7 +248,7 @@ class MagicBattery {
                   let type = device.info["device_minorType"] as? String,
                   (device.info["device_vendorID"] as? String) != "0x004C",
                   let batLevel = Int(level.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "%", with: "")), (0...100).contains(batLevel) else { continue }
-            AirBatteryModel.updateDevice(Device(deviceID: id, deviceType: type, deviceName: device.name, batteryLevel: batLevel, isCharging: 0, lastUpdate: Date().timeIntervalSince1970))
+            AirBatteryModel.updateDevice(Device(deviceID: id, deviceType: type, deviceName: device.name, batteryLevel: batLevel, isCharging: 0, lastUpdate: Date().timeIntervalSince1970, batterySource: .systemBluetooth))
         }
     }
     
@@ -247,7 +266,7 @@ class MagicBattery {
         }
         for reading in readings {
             let type = getDeviceType(reading.address.replacingOccurrences(of: "-", with: ":").uppercased(), "")
-            AirBatteryModel.updateDevice(Device(deviceID: reading.address, deviceType: type, deviceName: reading.name, batteryLevel: reading.battery, isCharging: 0, lastUpdate: Date().timeIntervalSince1970))
+            AirBatteryModel.updateDevice(Device(deviceID: reading.address, deviceType: type, deviceName: reading.name, batteryLevel: reading.battery, isCharging: 0, lastUpdate: Date().timeIntervalSince1970, batterySource: .systemBluetooth))
         }
     }
 }

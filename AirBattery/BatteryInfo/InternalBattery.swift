@@ -16,6 +16,8 @@ struct iBattery {
     var timeLeft: String
     var batteryLevel: Int
     var lowPower: Bool = false
+    var observedAt: TimeInterval = 0
+    var observedPower: DevicePowerState = .unknown
 }
 
 class InternalBattery {

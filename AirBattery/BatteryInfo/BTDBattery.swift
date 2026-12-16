@@ -58,11 +58,14 @@ class BTDBattery {
             readings.append(row)
         }
         for row in readings.reversed() {
-            let stamp = isoFormatter.date(from: row.timestamp) ?? local.date(from: row.timestamp)
+            guard let stamp = isoFormatter.date(from: row.timestamp) ?? local.date(from: row.timestamp) else { continue }
             let now = Date().timeIntervalSince1970
-            AirBatteryModel.updateDevice(Device(deviceID: row.id, deviceType: row.type, deviceName: row.name,
+            let observedAt = stamp.timeIntervalSince1970
+            var device = Device(deviceID: row.id, deviceType: row.type, deviceName: row.name,
                 batteryLevel: row.level, isCharging: row.charging ? 1 : 0, parentName: parent,
-                lastUpdate: now, realUpdate: stamp?.timeIntervalSince1970 ?? now))
+                lastUpdate: observedAt, realUpdate: observedAt, batterySource: .bluetoothHID, lastSeenAt: now)
+            if row.charging { device.recordPower(.charging) }
+            AirBatteryModel.updateDevice(device)
         }
     }
 }

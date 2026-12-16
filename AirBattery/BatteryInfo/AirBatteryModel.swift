@@ -34,24 +34,55 @@ struct Device: Hashable, Codable, ListedDevice {
     var lastUpdate: Double
     var realUpdate: Double = 0.0
     
-    var isKDEAndroid: Bool { deviceID.hasPrefix("kde:") }
+    // Optional for compatibility with the existing widget export and Nearcast v2 data.
+    var batterySource: BatterySource?
+    var powerReading: DevicePowerReading?
+    var lastSeenAt: Double?
+    var remoteNodeID: String?
+    var parentDeviceID: String?
+    var upstreamBatterySource: BatterySource?
 
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(hasBattery)
-        hasher.combine(deviceID)
-        hasher.combine(deviceType)
-        hasher.combine(deviceName)
-        hasher.combine(deviceModel)
-        hasher.combine(batteryLevel)
-        hasher.combine(isCharging)
-        hasher.combine(isCharged)
-        hasher.combine(isPaused)
-        hasher.combine(acPowered)
-        hasher.combine(isHidden)
-        hasher.combine(lowPower)
-        hasher.combine(lastUpdate)
-        hasher.combine(realUpdate)
-        hasher.combine(parentName)
+    var stableIdentity: String {
+        DeviceIdentity.stableKey(id: deviceID, name: deviceName, node: remoteNodeID)
+    }
+
+    var minutesSinceBatteryReading: Int {
+        let elapsed = (Date().timeIntervalSince1970 - lastUpdate) / 60
+        guard lastUpdate > 0, elapsed.isFinite else { return 0 }
+        return Int(min(525_600, max(0, elapsed)))
+    }
+
+    var powerReadingExpiresAt: TimeInterval? {
+        if let powerReading { return powerReading.expiresAt }
+        return batterySource == nil || batterySource == .nearcast ? legacyPower?.expiresAt : nil
+    }
+
+    private var legacyPower: DevicePowerReading? {
+        // Old BLE records used 0/1 as an inference. Only state 5 explicitly
+        // represented a detected supply, or the built-in IOKit sample had AC.
+        let state: DevicePowerState
+        if deviceID == "@MacInternalBattery" {
+            state = isCharging != 0 ? .charging : (acPowered ? .pluggedIn : .unplugged)
+        } else if isCharging == 5 {
+            state = .pluggedIn
+        } else {
+            return nil
+        }
+        return DevicePowerReading(state: state, observedAt: lastUpdate, validFor: 120)
+    }
+
+    func powerState(at now: TimeInterval = Date().timeIntervalSince1970) -> DevicePowerState {
+        if let powerReading { return powerReading.state(at: now) }
+        // A new source explicitly absent of power evidence must not fall back
+        // to old guesses in the integer flags.
+        return batterySource == nil || batterySource == .nearcast
+            ? (legacyPower?.state(at: now) ?? .unknown) : .unknown
+    }
+
+    mutating func recordPower(_ state: DevicePowerState, validFor: TimeInterval = 120,
+                              reportsNotCharging: Bool? = nil) {
+        powerReading = DevicePowerReading(state: state, observedAt: lastUpdate, validFor: validFor,
+                                         reportsNotCharging: reportsNotCharging)
     }
 }
 
@@ -67,50 +98,66 @@ class AirBatteryModel {
     static let machineType = ud.string(forKey: "machineType") ?? "Mac"
     static let key = AppIdentifiers.widget
 
+    static let widgetReadingChanged = Notification.Name("\(AppIdentifiers.app).widgetReadingChanged")
+
     static func updateDevice(_ device: Device) {
-        //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
-        //if blockedItems.contains(device.deviceName) { return }
-        devicesLock.lock(); defer { devicesLock.unlock() }
-        //self.Devices.removeAll(where: {blockedItems.contains($0.deviceName)})
-        // Same ID first, then same name (DeviceIdentity, D-025)
-        // An authenticated Android peer has its own ID, even when another
-        // device has the same display name.
-        let matching: Int?
-        if device.isKDEAndroid {
-            matching = _devices.firstIndex { $0.deviceID == device.deviceID }
-        } else {
-            let local = _devices.indices.filter { !_devices[$0].isKDEAndroid }
-            matching = DeviceIdentity.matchIndex(id: device.deviceID, name: device.deviceName,
-                in: local.map { (_devices[$0].deviceID, _devices[$0].deviceName) }).map { local[$0] }
+        guard !device.deviceID.isEmpty else { return }
+        var changed = false
+        devicesLock.lock()
+        defer {
+            devicesLock.unlock()
+            if changed {
+                NotificationCenter.default.post(name: widgetReadingChanged, object: nil)
+            }
         }
-        if let index = matching {
-            // A long bootstrap log scan may complete after a newer incremental scan.
-            if device.realUpdate > 0 && _devices[index].realUpdate > device.realUpdate { return }
-            _devices[index] = device
+        if let index = DeviceIdentity.matchIndex(id: device.deviceID, name: device.deviceName,
+                                                 in: _devices.map { ($0.deviceID, $0.deviceName) }) {
+            let older = _devices[index]
+            if device.lastUpdate < older.lastUpdate { return }
+            if device.realUpdate > 0 && older.realUpdate > device.realUpdate { return }
+            var updated = device
+            updated.powerReading = DevicePowerReading.merge(previous: older.powerReading, incoming: device.powerReading,
+                                                            at: device.lastUpdate)
+            updated.deviceType = DeviceIconCatalog.retainMagicType(previous: older.deviceType,
+                                                                    incoming: device.deviceType)
+            if updated.deviceModel == nil { updated.deviceModel = older.deviceModel }
+            changed = updated.batteryLevel != older.batteryLevel || updated.isHidden != older.isHidden
+                || updated.powerState(at: device.lastUpdate) != older.powerState(at: device.lastUpdate)
+                || updated.deviceName != older.deviceName || updated.deviceType != older.deviceType
+                || updated.deviceModel != older.deviceModel || updated.batterySource != older.batterySource
+                || updated.parentDeviceID != older.parentDeviceID || updated.parentName != older.parentName
+                || updated.lowPower != older.lowPower || updated.hasBattery != older.hasBattery
+                || updated.isPaused != older.isPaused
+            _devices[index] = updated
         } else {
+            changed = !device.isHidden
             _devices.append(device)
         }
     }
-
-    static func pruneAndroid(except live: Set<String>) {
-        devicesLock.lock(); defer { devicesLock.unlock() }
-        _devices.removeAll { $0.isKDEAndroid && !live.contains($0.deviceID) }
-    }
-
     /// Keep a connected HID reading alive without copying an outdated value back
     /// over a new one. Only log-derived devices have a nonzero realUpdate.
     static func touchConnectedHID(_ addresses: Set<String>) {
         devicesLock.lock(); defer { devicesLock.unlock() }
         let now = Date().timeIntervalSince1970
-        for i in _devices.indices where _devices[i].realUpdate > 0 && addresses.contains(_devices[i].deviceID) {
-            _devices[i].lastUpdate = now
+        for i in _devices.indices where _devices[i].realUpdate > 0 && addresses.contains(DeviceIdentity.normalizedID(_devices[i].deviceID)) {
+            _devices[i].lastSeenAt = now
         }
     }
 
-    static func hideDevice(_ name: String) {
+    /// Never leave a disconnected Android device showing live external power.
+    static func pruneAndroid(except live: Set<String>) {
+        devicesLock.lock()
+        let count = _devices.count
+        _devices.removeAll { $0.batterySource == .kdeConnect && !live.contains($0.deviceID) }
+        let changed = count != _devices.count
+        devicesLock.unlock()
+        if changed { NotificationCenter.default.post(name: widgetReadingChanged, object: nil) }
+    }
+
+    static func hideDevice(id: String) {
         devicesLock.lock(); defer { devicesLock.unlock() }
         for index in _devices.indices {
-            if DeviceIdentity.sameName(_devices[index].deviceName, name) {
+            if _devices[index].deviceID == id {
                 _devices[index].isHidden = true
             }
         }
@@ -127,11 +174,55 @@ class AirBatteryModel {
         let disappearTime = (ud.object(forKey: "disappearTime") as? Int ?? 20)
         let blackList = (ud.stringArray(forKey: "blackList") ?? [])
         let now = Double(Date().timeIntervalSince1970)
-        var list = (reverse ? Array(Devices.reversed()) : Devices).filter { (now - $0.lastUpdate < Double(disappearTime * 60)) }
+        var list = (reverse ? Array(Devices.reversed()) : Devices).filter { (now - max($0.lastSeenAt ?? $0.lastUpdate, $0.lastUpdate) < Double(disappearTime * 60)) }
         if !noFilter { list = list.filter { !blackList.containsDeviceName($0.deviceName) && !$0.isHidden } }
         return DeviceOrder.nested(list, thisMac: thisMac).filter({ !checkIfBlocked(name: $0.deviceName) })
     }
     
+    static let hideSuspectedDuplicateReadingsKey = "hideSuspectedDuplicateReadings"
+
+    private static func duplicateDisplayPreferenceURL() -> URL {
+        getJsonURL().deletingLastPathComponent().appendingPathComponent("hideSuspectedDuplicateReadings.json")
+    }
+
+    private static func hideSuspectedDuplicateReadings() -> Bool {
+        if Bundle.main.bundleIdentifier == key {
+            // WidgetKit uses a separate sandbox. Keep its local display setting
+            // alongside the existing unmodified widget data, not in Nearcast.
+            guard let data = try? Data(contentsOf: duplicateDisplayPreferenceURL()) else { return true }
+            return (try? JSONDecoder().decode(Bool.self, from: data)) ?? true
+        }
+        return (ud.object(forKey: hideSuspectedDuplicateReadingsKey) as? Bool) ?? true
+    }
+
+    static func syncDuplicateDisplayPreferenceToWidget() {
+        guard Bundle.main.bundleIdentifier == AppIdentifiers.app else { return }
+        do {
+            let data = try JSONEncoder().encode(hideSuspectedDuplicateReadings())
+            try data.write(to: duplicateDisplayPreferenceURL(), options: .atomic)
+        } catch {
+            Log.data.error("Write widget display setting error: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Suppress likely duplicate rows for display only. The unsuppressed data
+    /// remains available for IDs, alerts, CLI exports, and explicitly selected widgets.
+    static func displayReadings(_ devices: [Device], at date: Date = Date()) -> [Device] {
+        guard hideSuspectedDuplicateReadings() else { return devices }
+        let readings = devices.map { device in
+            DeviceIdentity.DisplayReading(id: device.deviceID, name: device.deviceName,
+                type: device.deviceType, model: device.deviceModel, source: device.batterySource,
+                level: device.batteryLevel, observedAt: device.lastUpdate,
+                node: device.remoteNodeID, parentID: device.parentDeviceID)
+        }
+        let visible = DeviceIdentity.visibleReadingIndices(readings, at: date.timeIntervalSince1970)
+        return devices.enumerated().compactMap { visible.contains($0.offset) ? $0.element : nil }
+    }
+
+    static func getVisibleDevices() -> [Device] {
+        displayReadings(getAll())
+    }
+
     /// Order of the device list in the menu, the Dock and the widget (setting "sortDevices"):
     /// see DeviceOrder.sorted. This Mac stays first.
     static func sortForDisplay(_ list: [Device], reversed: Bool = false) -> [Device] {
@@ -142,16 +233,12 @@ class AirBatteryModel {
         return DeviceOrder.sorted(list, order: ud.string(forKey: "sortDevices") ?? "default", thisMac: thisMac, reversed: reversed)
     }
 
-    static func getByName(_ name: String) -> Device? {
-        for d in getAll(noFilter: true) { if DeviceIdentity.sameName(d.deviceName, name) { return d } }
-        return nil
-    }
-    
     static func getByID(_ id: String) -> Device? {
-        for d in getAll(noFilter: true) { if d.deviceID == id { return d } }
-        return nil
+        let key = DeviceIdentity.normalizedID(id)
+        guard !key.isEmpty else { return nil }
+        return Devices.first { DeviceIdentity.normalizedID($0.deviceID) == key }
     }
-    
+
     static func singleDeviceName() -> String {
         var url: URL
         let bundleIdentifier = Bundle.main.bundleIdentifier
@@ -187,6 +274,8 @@ class AirBatteryModel {
     /// replaced every 24 s and the widgets reloaded every minute even when nothing changed.
     /// `force` (user action, `abtp`, AppleScript, launch) always writes, and exports for `abtp`.
     static func writeData(force: Bool = false) {
+        // A delayed periodic write must never overwrite a newer event snapshot.
+        writeLock.lock(); defer { writeLock.unlock() }
         //let showMac = ud.object(forKey: "showMacOnWidget") as? Bool ?? true
         let revList = ud.object(forKey: "revListOnWidget") as? Bool ?? false
         
@@ -196,21 +285,20 @@ class AirBatteryModel {
         if ibStatus.hasBattery { devices.insert(ib2ab(ibStatus), at: 0) }
         devices = sortForDisplay(devices, reversed: revList)
 
-        let signature = devices.map { "\($0.deviceID)|\($0.deviceName)|\($0.deviceType)|\($0.deviceModel ?? "")|\($0.batteryLevel)|\($0.isCharging)|\($0.isCharged)|\($0.isPaused)|\($0.acPowered)|\($0.lowPower)|\($0.parentName)" }.joined(separator: "\n")
         let now = Date().timeIntervalSince1970
-        writeLock.lock()
-        let due = force || signature != lastSignature || now - lastWrite >= 300
-        if due {
-            lastSignature = signature
-            lastWrite = now
-            widgetReloadNeeded = true
-        }
-        writeLock.unlock()
-        guard due else { return }
+        // Include both freshness and the evaluated power state so a timeline
+        // refresh removes an expired badge even when the percentage is unchanged.
+        let signature = devices.map { device in
+            "\(device.stableIdentity)|\(device.deviceName)|\(device.deviceType)|\(device.deviceModel ?? "")|\(device.batteryLevel)|\(device.batterySource?.rawValue ?? "")|\(device.batterySource == .internalBattery ? 0 : device.lastUpdate)|\(device.realUpdate)|\(device.batterySource == .internalBattery ? 0 : (device.powerReading?.observedAt ?? 0))|\(device.powerState(at: now).rawValue)|\(device.isPaused)|\(device.lowPower)|\(device.parentName)|\(device.parentDeviceID ?? "")|\(device.hasBattery)"
+        }.joined(separator: "\n")
+        guard force || signature != lastSignature || now - lastWrite >= 300 else { return }
 
         do {
             let jsonData = try JSONEncoder().encode(devices)
             try jsonData.write(to: getJsonURL(), options: .atomic)
+            lastSignature = signature
+            lastWrite = now
+            widgetReloadNeeded = true
             if Bundle.main.bundleIdentifier == AppIdentifiers.app {
                 try JSONEncoder().encode(nearcastFilter()).write(to: nearcastFilterURL(), options: .atomic)
             }
@@ -292,14 +380,22 @@ class AirBatteryModel {
         let filter = nearcastFilter()
         let devices = readData(url: url)
         let now = Double(Date().timeIntervalSince1970)
-        var localDevices = getAll().map({ $0.deviceName })
-        if fromWidget { localDevices = readData().map({ $0.deviceName }) }
-        // The blocklist applies to the other Macs' devices too (AUDIT-2026-10-25, priority 4);
-        // the Mac itself stays as the section's header while one of its devices is shown.
-        var list = devices.filter { now - $0.lastUpdate < Double(filter.disappearTime) * 60 }
-            .filter { !localDevices.contains($0.deviceName) && !isBlocked($0.deviceName, by: filter) }
-        if let first = devices.first { if !list.contains(first) && list.count != 0 { list.insert(first, at: 0) }}
-        if let first = list.first { if list.count == 1 && !first.hasBattery { return [] }}
+        // The authenticated sender's cache filename is stable and hashed. Not
+        // even identically named/numbered records from two Macs are aliases.
+        let node = url.deletingPathExtension().lastPathComponent
+        let scoped = devices.map { original -> Device in
+            var device = original
+            device.remoteNodeID = node
+            device.upstreamBatterySource = original.batterySource
+            device.batterySource = .nearcast
+            return device
+        }
+        var list = scoped.filter {
+            let visibleAt = max($0.lastSeenAt ?? $0.lastUpdate, $0.lastUpdate)
+            return $0.lastUpdate <= now + 30 && visibleAt <= now + 30 && now - visibleAt < Double(filter.disappearTime) * 60
+        }.filter { !isBlocked($0.deviceName, by: filter) }
+        if let first = scoped.first, !list.contains(first), !list.isEmpty { list.insert(first, at: 0) }
+        if let first = list.first, list.count == 1 && !first.hasBattery { return [] }
         return list
     }
     

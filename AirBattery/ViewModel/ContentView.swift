@@ -44,7 +44,7 @@ struct MultiBatteryView: View {
     @State private var rollCount = 1
     @State private var darkMode = getDarkMode()
     @State private var lastTime = Double(Date().timeIntervalSince1970)
-    @State private var batteryList = AirBatteryModel.getAll()
+    @State private var batteryList = AirBatteryModel.getVisibleDevices()
     @State private var lineWidth = 6.0
     
     var body: some View {
@@ -101,18 +101,18 @@ struct MultiBatteryView: View {
                                     if item.deviceType.contains("mac") && showThisMac == "percent"{
                                         Text(String(item.batteryLevel))
                                             .colorScheme(darkMode ? .dark : .light)
-                                            .foregroundColor(item.isCharging != 0 ? Color("dark_"+getPowerColor(item)) : .blackWhite)
+                                            .foregroundColor(item.powerState().usingExternalPower ? Color("dark_"+getPowerColor(item)) : .blackWhite)
                                             .font(.custom("Helvetica-Bold", size: item.batteryLevel>99 ? 32 : 42))
                                             .frame(width: 100, alignment: .center)
                                             .scaleEffect(0.5)
                                             .offset(x:-0.2, y:1.5)
                                         
                                     } else {
-                                        Image(getDeviceIcon(item))
+                                        deviceIcon(item)
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             .colorScheme(darkMode ? .dark : .light)
-                                            .foregroundColor(item.isCharging != 0 ? Color("dark_"+getPowerColor(item)) : .blackWhite)
+                                            .foregroundColor(item.powerState().usingExternalPower ? Color("dark_"+getPowerColor(item)) : .blackWhite)
                                             .offset(y:-1)
                                             .frame(width: 44, height: 43, alignment: .center)
                                             .scaleEffect(0.5)
@@ -152,11 +152,11 @@ struct MultiBatteryView: View {
                                             .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
                                             .foregroundColor(Color(getPowerColor(item)))
                                     }.rotationEffect(Angle(degrees: 135))
-                                    Image(getDeviceIcon(item))
+                                    deviceIcon(item)
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .colorScheme(darkMode ? .dark : .light)
-                                        .foregroundColor(item.isCharging != 0 ? Color("dark_"+getPowerColor(item)) : .blackWhite)
+                                        .foregroundColor(item.powerState().usingExternalPower ? Color("dark_"+getPowerColor(item)) : .blackWhite)
                                         .offset(y:-1)
                                         .frame(width: 44, height: 43, alignment: .center)
                                         .scaleEffect(0.5)
@@ -183,7 +183,7 @@ struct MultiBatteryView: View {
         }
         .onReceive(dockTimer) { t in
             if showOn == "both" || showOn == "dock" {
-                var list = AirBatteryModel.getAll()
+                var list = AirBatteryModel.getVisibleDevices()
                 let ncFiles = getFiles(withExtension: "json", in: ncFolder)
                 for ncFile in ncFiles { list += AirBatteryModel.ncGetAll(url: ncFile) }
                 let ibStatus = InternalBattery.status
@@ -240,11 +240,11 @@ enum ListMetrics {
 }
 
 extension View {
-    /// Background of a device list: a thin bordered box before macOS 26, a filled card
-    /// with corners concentric with the popover from macOS 26.
+    /// Leave the menu popover material visible through the list, as in the original app.
+    /// Only the separate Dock window keeps its filled Glass card.
     @ViewBuilder
-    func deviceListBackground() -> some View {
-        if ListMetrics.liquidGlass {
+    func deviceListBackground(fromDock: Bool) -> some View {
+        if fromDock && ListMetrics.liquidGlass {
             self.background(
                 RoundedRectangle(cornerRadius: ListMetrics.listCornerRadius, style: .continuous)
                     .fill(Color.primary.opacity(0.05))
@@ -258,6 +258,7 @@ extension View {
                     .padding(.vertical, -1)
                     .padding(.horizontal, ListMetrics.listInset)
                     .opacity(0.23)
+                    .allowsHitTesting(false)
             )
         }
     }
@@ -284,6 +285,53 @@ struct BlurView: NSViewRepresentable {
     }
 }
 
+private extension BatterySource {
+    var label: String {
+        switch self {
+        case .usb: return "Battery source: USB".local
+        case .wifi: return "Battery source: Wi-Fi".local
+        case .bluetooth: return "Battery source: Bluetooth".local
+        case .bluetoothHID: return "Battery source: Bluetooth HID".local
+        case .systemBluetooth: return "Battery source: macOS Bluetooth".local
+        case .watchRelay: return "Battery source: Apple Watch via iPhone".local
+        case .kdeConnect: return "Android · KDE Connect"
+        case .nearcast: return "Battery source: Nearcast".local
+        case .internalBattery: return "Battery source: This Mac".local
+        case .manual: return "Battery source: Manual sample".local
+        case .unknown: return "Battery source: Unknown".local
+        }
+    }
+}
+
+private extension Device {
+    var batteryDetails: [String] {
+        let supply: String
+        switch powerState() {
+        case .charging: supply = "Power: Charging".local
+        case .pluggedIn: supply = "Power: External power connected".local
+        case .unplugged: supply = "Power: On battery".local
+        case .unknown: supply = "Power: Unknown".local
+        }
+        let source = (batterySource ?? .unknown).label
+        var rows = [source, supply]
+        if let upstreamBatterySource, batterySource == .nearcast, upstreamBatterySource != .nearcast {
+            rows.insert(String(format: "On the other Mac: %@".local, upstreamBatterySource.label), at: 1)
+        }
+        if lastUpdate > 0 {
+            let date = Date(timeIntervalSince1970: lastUpdate)
+            rows.append(String(format: "Last battery reading: %@".local,
+                               DateFormatter.localizedString(from: date, dateStyle: .short, timeStyle: .short)))
+        }
+        if let reading = powerReading, powerState() != .unknown {
+            rows.append(String(format: "Power last checked: %@".local,
+                               DateFormatter.localizedString(from: Date(timeIntervalSince1970: reading.observedAt),
+                                                           dateStyle: .short, timeStyle: .short)))
+        }
+        return rows
+    }
+
+}
+
 // One menu in the original copy button’s slot, even when the row also has
 // alert, pin and hide buttons. Capture the device, not an index into a live list.
 private struct DeviceActionsMenu: View {
@@ -295,6 +343,12 @@ private struct DeviceActionsMenu: View {
 
     var body: some View {
         Menu {
+            if device.hasBattery {
+                ForEach(device.batteryDetails, id: \.self) { detail in
+                    Text(verbatim: detail)
+                }
+                Divider()
+            }
             Button("Copy Device Name") { copy(device.deviceName) }
             if !device.deviceID.isEmpty && device.deviceID != "@MacInternalBattery" {
                 Button("Copy Device ID") { copy(device.deviceID) }
@@ -314,7 +368,8 @@ private struct DeviceActionsMenu: View {
         .menuIndicator(.hidden)
         .frame(width: 18, height: 18)
         .accessibilityLabel("More")
-        .help(copied ? "Copied".local : "More".local)
+        .help(copied ? "Copied".local : (device.hasBattery
+            ? device.batteryDetails.joined(separator: "\n") : "More".local))
     }
 
     private func copy(_ text: String) {
@@ -449,7 +504,7 @@ struct popover: View {
                                 dockWindow.orderOut(nil)
                             } else {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                    allDevices = AirBatteryModel.getAll()
+                                    allDevices = AirBatteryModel.getVisibleDevices()
                                     let ibStatus = InternalBattery.status
                                     if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
                                     allDevices = AirBatteryModel.sortForDisplay(allDevices)
@@ -485,7 +540,7 @@ struct popover: View {
                              .frame(height: 24, alignment: .center)
                              .padding(.horizontal, 8)*/
                             let ib = ib2ab(InternalBattery.status)
-                            Image(getDeviceIcon(ib))
+                            deviceIcon(ib)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
                                 .foregroundColor(.blackWhite)
@@ -521,7 +576,7 @@ struct popover: View {
                                 }
                             }else{
                                 HStack {
-                                    Image(getDeviceIcon(allDevices[index]))
+                                    deviceIcon(allDevices[index])
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .foregroundColor(.blackWhite)
@@ -550,22 +605,16 @@ struct popover: View {
                                         if overStack == index {
                                             HStack(spacing: 3) {
                                                 if allDevices[index].deviceID == "@MacInternalBattery" {
-                                                    Text(allDevices[index].isCharging != 0 ? "Until Full:" : "Until Empty:")
+                                                    Text(allDevices[index].powerState() == .charging ? "Until Full:" : "Until Empty:")
                                                         .font(.system(size: 11, weight: .medium))
                                                         .foregroundColor(.secondary)
                                                     Text(InternalBattery.status.timeLeft)
                                                         .font(.system(size: 11, weight: .medium))
                                                         .foregroundColor(.secondary)
                                                 } else {
-                                                    if allDevices[index].realUpdate != 0.0 {
-                                                        Text(String(format: "%d mins ago".local, Int((Date().timeIntervalSince1970 - allDevices[index].realUpdate) / 60)))
-                                                            .font(.system(size: 11, weight: .medium))
-                                                            .foregroundColor(.secondary)
-                                                    } else {
-                                                        Text(String(format: "%d mins ago".local, Int((Date().timeIntervalSince1970 - allDevices[index].lastUpdate) / 60)))
-                                                            .font(.system(size: 11, weight: .medium))
-                                                            .foregroundColor(.secondary)
-                                                    }
+                                                    Text(String(format: "%d mins ago".local, allDevices[index].minutesSinceBatteryReading))
+                                                        .font(.system(size: 11, weight: .medium))
+                                                        .foregroundColor(.secondary)
                                                 }
                                                 Spacer().frame(width: 1)
                                                 if !alertList.map({$0.name}).containsDeviceName(allDevices[index].deviceName) {
@@ -574,7 +623,7 @@ struct popover: View {
                                                                                     full: 80, fullOn: true, fullSound: true,
                                                                                     low: 20, lowOn: true, lowSound: true)
                                                         let alertWindowController = AlertWindowController()
-                                                        alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(allDevices[index]), onConfirm: { newAlert in
+                                                        alertWindowController.showAlert(with: alert, icon: resolvedDeviceIcon(allDevices[index]), onConfirm: { newAlert in
                                                             alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                             alertList.append(newAlert)
                                                             ud.set(object: alertList, forKey: "alertList")
@@ -592,7 +641,7 @@ struct popover: View {
                                                         alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                         if let alert = alertList.first(where: { DeviceIdentity.sameName($0.name, allDevices[index].deviceName) }) {
                                                             let alertWindowController = AlertWindowController()
-                                                            alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(allDevices[index]), onConfirm: { newAlert in
+                                                            alertWindowController.showAlert(with: alert, icon: resolvedDeviceIcon(allDevices[index]), onConfirm: { newAlert in
                                                                 alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                                 alertList.removeAll(where: { DeviceIdentity.sameName($0.name, allDevices[index].deviceName) })
                                                                 alertList.append(newAlert)
@@ -710,7 +759,7 @@ struct popover: View {
                                             refreshPinnedBar()
                                         }
                                     }, label: {
-                                        Image(getDeviceIcon(hiddenDevices[index]))
+                                        deviceIcon(hiddenDevices[index])
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             .frame(width: 20, height: 20, alignment: .center)
@@ -735,13 +784,13 @@ struct popover: View {
                     }
                 }
                 .padding(.horizontal, 6)
-                .deviceListBackground()
+                .deviceListBackground(fromDock: fromDock)
                 .offset(y: 2.5)
                 if nearCast {
                     ForEach(allNearcast.indices, id: \.self) { index in
                         let devices = AirBatteryModel.ncGetAll(url: allNearcast[index])
                         if devices.count != 0 {
-                            nearcastView(devices: devices, mainIndex: index, overStackNC: $overStackNC, mutedNames: $mutedNames)
+                            nearcastView(fromDock: fromDock, devices: devices, mainIndex: index, overStackNC: $overStackNC, mutedNames: $mutedNames)
                                 .onHover{ hovering in
                                     overStack = -1
                                     overStack2 = -1
@@ -769,7 +818,7 @@ struct popover: View {
         }
         .onReceive(mainTimer) { t in
             if !fromDock && menuPopover.isShown {
-                allDevices = AirBatteryModel.getAll()
+                allDevices = AirBatteryModel.getVisibleDevices()
                 hiddenDevices = AirBatteryModel.getBlackList()
                 hidden = [Int]()
                 hidden2 = [Int]()
@@ -783,6 +832,7 @@ struct popover: View {
 }
 
 struct nearcastView: View {
+    let fromDock: Bool
     var devices: [Device]
     var mainIndex: Int
     @Binding var overStackNC: Int
@@ -799,7 +849,7 @@ struct nearcastView: View {
             ForEach(devices.indices, id: \.self) { index in
                 VStack(spacing: 0){
                     HStack {
-                        Image(getDeviceIcon(devices[index]))
+                        deviceIcon(devices[index])
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .foregroundColor(.blackWhite)
@@ -827,7 +877,7 @@ struct nearcastView: View {
                         if overStackNC == mainIndex && overStack == index {
                             Spacer()
                             HStack(spacing: 3) {
-                                Text(String(format: "%d mins ago".local, Int((Date().timeIntervalSince1970 - devices[index].lastUpdate) / 60)))
+                                Text(String(format: "%d mins ago".local, devices[index].minutesSinceBatteryReading))
                                     .font(.system(size: 11))
                                 if devices[index].hasBattery {
                                     Spacer().frame(width: 1)
@@ -837,7 +887,7 @@ struct nearcastView: View {
                                                                 full: 80, fullOn: true, fullSound: true,
                                                                 low: 20, lowOn: true, lowSound: true)
                                             let alertWindowController = AlertWindowController()
-                                            alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(devices[index]), onConfirm: { newAlert in
+                                            alertWindowController.showAlert(with: alert, icon: resolvedDeviceIcon(devices[index]), onConfirm: { newAlert in
                                                 alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                 alertList.append(newAlert)
                                                 ud.set(object: alertList, forKey: "alertList")
@@ -855,7 +905,7 @@ struct nearcastView: View {
                                             alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                             if let alert = alertList.first(where: { DeviceIdentity.sameName($0.name, devices[index].deviceName) }) {
                                                 let alertWindowController = AlertWindowController()
-                                                alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(devices[index]), onConfirm: { newAlert in
+                                                alertWindowController.showAlert(with: alert, icon: resolvedDeviceIcon(devices[index]), onConfirm: { newAlert in
                                                     alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                     alertList.removeAll(where: { DeviceIdentity.sameName($0.name, devices[index].deviceName) })
                                                     alertList.append(newAlert)
@@ -926,7 +976,7 @@ struct nearcastView: View {
         }
         .onHover{ hovering in overStackNC = hovering ? mainIndex : -1 }
         .padding(.horizontal, 6)
-        .deviceListBackground()
+        .deviceListBackground(fromDock: fromDock)
         .offset(y: 2.5)
     }
 

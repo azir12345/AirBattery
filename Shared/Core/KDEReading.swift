@@ -1,9 +1,8 @@
 /// Android KDE Connect maps EXTRA_PLUGGED to isCharging, not active current flow.
-struct KDEReading: Equatable {
-    enum Power { case unknown, unplugged, pluggedIn }
+struct KDEReading {
     let deviceID: String
     let level: Int
-    let power: Power
+    let power: DevicePowerState
 
     init?(id: String, paired: Bool, connected: Bool, level: Int?, plugged: Bool?) {
         guard paired, connected, !id.isEmpty, let level, (0...100).contains(level) else { return nil }

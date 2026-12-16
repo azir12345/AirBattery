@@ -95,19 +95,19 @@ struct GeneralView: View {
                     switch newValue {
                     case "sbar":
                         statusBarItem.isVisible = true
-                        for i in pinnedItems { i.isVisible = true }
+                        for i in pinnedItems.values { i.isVisible = true }
                         NSApp.setActivationPolicy(.accessory)
                     case "both":
                         statusBarItem.isVisible = true
-                        for i in pinnedItems { i.isVisible = true }
+                        for i in pinnedItems.values { i.isVisible = true }
                         NSApp.setActivationPolicy(.regular)
                     case "dock":
                         statusBarItem.isVisible = false
-                        for i in pinnedItems { i.isVisible = false }
+                        for i in pinnedItems.values { i.isVisible = false }
                         NSApp.setActivationPolicy(.regular)
                     default:
                         statusBarItem.isVisible = false
-                        for i in pinnedItems { i.isVisible = false }
+                        for i in pinnedItems.values { i.isVisible = false }
                         NSApp.setActivationPolicy(.accessory)
                     }
                     if newValue == "dock" || newValue == "both" {
@@ -184,6 +184,7 @@ struct NearbilityView: View {
     @AppStorage("updateInterval") var updateInterval = 1
     @AppStorage("twsMerge") var twsMerge = 5
     @AppStorage("alwaysSeparateEarbuds") private var alwaysSeparateEarbuds = false
+    @AppStorage(AirBatteryModel.hideSuspectedDuplicateReadingsKey) private var hideSuspectedDuplicates = true
     @State private var showIOSBluetoothDevices = false
     
     var body: some View {
@@ -235,6 +236,14 @@ struct NearbilityView: View {
                         }
                     }
                 }
+                Divider().opacity(0.5)
+                SToggle("Hide suspected duplicate devices", isOn: $hideSuspectedDuplicates,
+                    tips: "Applies to the menu, Dock and widgets. Turning this off shows all readings again.")
+                    .onChange(of: hideSuspectedDuplicates) { _ in
+                        AirBatteryModel.syncDuplicateDisplayPreferenceToWidget()
+                        refreshPinnedBar()
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
                 Divider().opacity(0.5)
                 SToggle("Always show earbuds separately", isOn: $alwaysSeparateEarbuds)
                 Divider().opacity(0.5)
@@ -784,7 +793,7 @@ struct DebugView: View {
                                         parentName = getMacDeviceName()
                                     }, label: {
                                         let ib = ib2ab(InternalBattery.status)
-                                        Image(getDeviceIcon(ib))
+                                        deviceIcon(ib)
                                             .resizable().scaledToFit()
                                             .frame(width: 16, height: 16)
                                     }).buttonStyle(.plain)
@@ -806,7 +815,8 @@ struct DebugView: View {
                                     Text("Cancel").frame(width: 50)
                                 })
                                 Button(action: {
-                                    let device = Device(deviceID: deviceID, deviceType: deviceType, deviceName: deviceName, batteryLevel: batteryLevel, isCharging: isCharging ? 1 : (fullCharged ? 5 : 0), lowPower: lowPower, parentName: parentName,lastUpdate: Date().timeIntervalSince1970)
+                                    var device = Device(deviceID: deviceID, deviceType: deviceType, deviceName: deviceName, batteryLevel: batteryLevel, isCharging: isCharging ? 1 : (fullCharged ? 5 : 0), lowPower: lowPower, parentName: parentName, lastUpdate: Date().timeIntervalSince1970, batterySource: .manual)
+                                    device.recordPower(isCharging ? .charging : (fullCharged ? .pluggedIn : .unplugged))
                                     AirBatteryModel.updateDevice(device)
                                     isPresented = false
                                 }, label: {
