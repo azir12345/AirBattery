@@ -493,10 +493,10 @@ struct BatteryView: View {
                 }
             }else{
                 if item.isCharging != 0 {
-                    Image("batt_" + ((item.isCharging == 5) ? "plug" : "bolt") + "_mask")
+                    Image("batt_" + ((item.isCharging == 5 && !item.isKDEAndroid) ? "plug" : "bolt") + "_mask")
                         .blendMode(.destinationOut)
                         .offset(x:-1.5)
-                    Image("batt_" + ((item.isCharging == 5) ? "plug" : "bolt"))
+                    Image("batt_" + ((item.isCharging == 5 && !item.isKDEAndroid) ? "plug" : "bolt"))
                         .offset(x:-1.5)
                         .foregroundColor(.blackWhite)
                 }

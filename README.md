@@ -22,6 +22,7 @@ Based on [AirBattery Plus](https://github.com/MsieurPafi/AirBattery-Plus) by Msi
 
 | Where | What you can do |
 | --- | --- |
+| Settings → Android | Pair a phone or tablet running KDE Connect on the same local network. No KDE Connect app is needed on the Mac. The lightning icon currently means external power, not necessarily active charging. [Setup and limitations](docs/dev/ANDROID-BATTERY.md). |
 | Desktop widgets | Build the optional Glass variant to let macOS blur the wallpaper behind the widget. Layout and device ordering stay the same. |
 | Settings → General → Low Battery Alerts | Enable a default alert for local accessories. It starts at 20% and is off by default. Individual device rules take priority. |
 | Device row → More (⋯) | Copy a name or available ID, or mute low-battery alerts without silencing full-charge alerts. |

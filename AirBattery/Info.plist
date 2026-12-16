@@ -17,6 +17,7 @@
 	<true/>
 	<key>NSBonjourServices</key>
 	<array>
+		<string>_kdeconnect._udp</string>
 		<string>_airbattery-n2._tcp</string>
 		<string>_airbattery-n2._udp</string>
 	</array>

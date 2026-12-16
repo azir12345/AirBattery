@@ -25,6 +25,9 @@ struct SettingsView: View {
                 NavigationLink(destination: NearbilityView(), tag: "Nearbility", selection: $selectedItem) {
                     Label("Nearbility", image: "nearbility")
                 }
+                NavigationLink(destination: KDEBatterySettings(), tag: "Android", selection: $selectedItem) {
+                    Label("Android", systemImage: "smartphone")
+                }
                 NavigationLink(destination: NearcastView(), tag: "Nearcast", selection: $selectedItem) {
                     Label("Nearcast", image: "nearcast")
                 }

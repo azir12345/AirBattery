@@ -286,6 +286,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         MagicBattery.shared.startScan()
         IDeviceBattery.shared.startScan()
         Scheduler.shared.start()
+        KDEBatteryBridge.shared.resumeIfEnabled()
         PowerSourceMonitor.shared.start()
         if updatesEnabled, let blocker = UpdateBlocker.current {
             Log.app.notice("Updates can't be installed: \(blocker == .quarantined ? "the app is quarantined" : "the app is translocated", privacy: .public)")
@@ -684,7 +685,7 @@ final class Scheduler {
         let muted = ud.stringArray(forKey: "mutedLowBatteryDevices") ?? []
         let threshold = min(99, max(1, ud.object(forKey: "lowBatteryThreshold") as? Int ?? 20))
         let now = Date().timeIntervalSince1970
-        for device in AirBatteryModel.getAll() where device.hasBattery && !device.isHidden {
+        for device in AirBatteryModel.getAll() where device.hasBattery && !device.isHidden && !device.isKDEAndroid {
             let name = device.deviceName
             let eligible = !device.isPaused && !explicit.containsDeviceName(name)
                 && !muted.containsDeviceName(name) && (lowPowerNoteDelay[name] ?? 0) <= now
