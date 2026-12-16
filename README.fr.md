@@ -10,6 +10,14 @@ Consultez les niveaux de batterie dans la barre des menus, le Dock et les widget
 
 Ce dépôt reprend [AirBattery Plus](https://github.com/MsieurPafi/AirBattery-Plus) de MsieurPafi, basé sur [AirBattery](https://github.com/lihaoyun6/AirBattery) de lihaoyun6, et certains correctifs de la [version communautaire 1.6.5 de Callie](https://github.com/callieskye/Air-Battery).
 
+## Télécharger la préversion
+
+**AirBattery Plus Glass 1.14.3 (build 1168), pour Mac avec puce Apple uniquement.** [Télécharger le DMG](https://github.com/azir12345/AirBattery/releases/download/v1.14.3-glass.1/AirBattery-Plus-Glass-1.14.3-1168-arm64-preview.dmg) · [Notes de version](https://github.com/azir12345/AirBattery/releases/tag/v1.14.3-glass.1) · [Somme SHA-256](https://github.com/azir12345/AirBattery/releases/download/v1.14.3-glass.1/AirBattery-Plus-Glass-1.14.3-1168-arm64-preview.dmg.sha256) · [Code source correspondant](https://github.com/azir12345/AirBattery/tree/v1.14.3-glass.1)
+
+Ouvrez le DMG et glissez l’app dans Applications. Cette préversion est signée ad hoc et **n’a pas été notariée par Apple**. Gatekeeper peut bloquer son premier lancement. Elle utilise un identifiant distinct et ne reçoit pas les mises à jour automatiques du projet amont.
+
+Le DMG inclut les widgets Liquid Glass (testés sur macOS 27.3), des icônes améliorées, la gestion des doublons et le suivi de la batterie des appareils Android. Lancez KDE Connect sur Android, puis ouvrez **Réglages → Android** dans Plus et confirmez le même code sur les deux appareils, sur le même réseau local. KDE Connect n’est pas nécessaire sur le Mac. L’éclair indique une alimentation externe, pas forcément une recharge en cours.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./img/preview_dark.png">
@@ -20,6 +28,7 @@ Ce dépôt reprend [AirBattery Plus](https://github.com/MsieurPafi/AirBattery-Pl
 
 ## Nouveautés
 
+- **Réglages → Android** : associez un appareil via KDE Connect. [Configuration et limites](docs/dev/ANDROID-BATTERY.md).
 - **Général → Alertes de batterie faible** : activez une alerte par défaut pour les accessoires locaux. Le seuil initial est de 20 %. Les règles par appareil restent prioritaires.
 - **Plus (⋯)** sur la ligne d’un appareil : copiez son nom ou son identifiant, ou coupez les alertes de batterie faible sans couper celles de fin de charge.
 - **Proximité** : affichez les deux écouteurs séparément, même si leurs niveaux sont identiques.
@@ -29,7 +38,7 @@ Une lecture Bluetooth incomplète ne donne plus un faux 0 %. Les connexions BLE 
 
 ## Compiler cette version
 
-L’app cible **macOS 12 ou plus récent**. Les [versions publiées en amont](https://github.com/MsieurPafi/AirBattery-Plus/releases) et le flux de mise à jour Sparkle concernent AirBattery Plus, pas ce dépôt. Une mise à jour en amont peut remplacer ces modifications.
+L’app cible **macOS 12 ou plus récent**. Les [versions publiées en amont](https://github.com/MsieurPafi/AirBattery-Plus/releases) et le flux de mise à jour Sparkle concernent AirBattery Plus, pas ce dépôt. Une mise à jour en amont peut remplacer ces modifications dans une copie compilée à partir de `main`. Le DMG ci-dessus n’est pas concerné.
 
 ```bash
 git clone https://github.com/azir12345/AirBattery.git

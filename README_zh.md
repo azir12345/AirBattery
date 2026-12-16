@@ -10,6 +10,14 @@
 
 项目基于 lihaoyun6 的 [AirBattery](https://github.com/lihaoyun6/AirBattery) 和 MsieurPafi 的 [AirBattery Plus](https://github.com/MsieurPafi/AirBattery-Plus)，并选择性移植了 [Callie 社区版 1.6.5](https://github.com/callieskye/Air-Battery) 的功能与修复。
 
+## 下载预览版
+
+**AirBattery Plus Glass 1.14.3（构建号 1168），仅支持 Apple 芯片 Mac。** [下载 DMG](https://github.com/azir12345/AirBattery/releases/download/v1.14.3-glass.1/AirBattery-Plus-Glass-1.14.3-1168-arm64-preview.dmg) · [发行说明](https://github.com/azir12345/AirBattery/releases/tag/v1.14.3-glass.1) · [SHA-256 校验文件](https://github.com/azir12345/AirBattery/releases/download/v1.14.3-glass.1/AirBattery-Plus-Glass-1.14.3-1168-arm64-preview.dmg.sha256) · [对应源码](https://github.com/azir12345/AirBattery/tree/v1.14.3-glass.1)
+
+打开 DMG，把应用拖入「应用程序」。此预览版使用临时签名，**未经 Apple 公证**，首次打开时可能被 Gatekeeper 拦截。预览版使用独立的应用标识，不接收上游自动更新。
+
+安装包包含 Liquid Glass 小组件（已在 macOS 27.3 验证）、设备图标改进、疑似重复设备处理和安卓电量显示。安卓端运行 KDE Connect，Mac 上在 Plus 的「设置 → Android」里配对，两台设备需在同一局域网并确认相同配对码。Mac 不用安装 KDE Connect。安卓设备旁的闪电表示**已接电**，不一定正在充电。
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./img/preview_dark.png">
@@ -33,7 +41,7 @@
 
 ## 如何构建
 
-应用最低支持 **macOS 12**。请使用近期版本的 Xcode，在仓库根目录执行以下命令。[上游发行包](https://github.com/MsieurPafi/AirBattery-Plus/releases)是 AirBattery Plus，并非本仓库的玻璃版。源码中的 Sparkle 更新源也指向上游，更新后可能丢失本仓库的改动。
+应用最低支持 **macOS 12**。请使用近期版本的 Xcode，在仓库根目录执行以下命令。[上游发行包](https://github.com/MsieurPafi/AirBattery-Plus/releases)是 AirBattery Plus，并非本仓库的玻璃版。`main` 的默认 Sparkle 配置指向上游，自行构建的版本若接受上游更新可能丢失本仓库的改动；上面的 DMG 不受影响。
 
 ```bash
 git clone https://github.com/azir12345/AirBattery.git
@@ -57,7 +65,7 @@ python3 widget/build-glass.py /tmp/AirBatteryGlassRelease
 [构建脚本](widget/build-glass.py)只为当前架构生成**未签名的 Release 版本**，不会自动安装。要在桌面使用小组件，主程序和扩展都需要正确签名。脚本设置 `AIRBATTERY_WIDGET_GLASS` 编译标志，使用临时 Swift 接口副本，不修改 Xcode 或系统 SDK。
 
 > [!WARNING]
-> 玻璃版使用 WidgetKit 非公开接口，仅供本地构建，不适合提交到 App Store。若 SDK 缺少必要符号，脚本会停止构建。系统低于 macOS 27，或[运行时兼容性检查](widget/widgetBundle.swift)未通过时，保留原版底色。后续系统更新可能影响玻璃效果。
+> 玻璃版使用 WidgetKit 非公开接口，不适合提交到 App Store。若 SDK 缺少必要符号，脚本会停止构建。系统低于 macOS 27，或[运行时兼容性检查](widget/widgetBundle.swift)未通过时，保留原版底色。后续系统更新可能影响玻璃效果。
 
 ### 验证源码
 

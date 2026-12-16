@@ -10,6 +10,14 @@ Check battery levels in the Mac menu bar, Dock and desktop widgets. This fork ad
 
 Based on [AirBattery Plus](https://github.com/MsieurPafi/AirBattery-Plus) by MsieurPafi and [AirBattery](https://github.com/lihaoyun6/AirBattery) by lihaoyun6, with selected changes from [Callie’s 1.6.5 community build](https://github.com/callieskye/Air-Battery).
 
+## Download the preview
+
+**AirBattery Plus Glass 1.14.3 (build 1168), Apple silicon only.** [Download the DMG](https://github.com/azir12345/AirBattery/releases/download/v1.14.3-glass.1/AirBattery-Plus-Glass-1.14.3-1168-arm64-preview.dmg) · [Release notes](https://github.com/azir12345/AirBattery/releases/tag/v1.14.3-glass.1) · [SHA-256](https://github.com/azir12345/AirBattery/releases/download/v1.14.3-glass.1/AirBattery-Plus-Glass-1.14.3-1168-arm64-preview.dmg.sha256) · [Matching source](https://github.com/azir12345/AirBattery/tree/v1.14.3-glass.1)
+
+Open the DMG and drag the app into Applications. This preview is ad-hoc signed and **not notarized by Apple**. Gatekeeper may block it on first launch. The preview uses a separate app identifier and does not use the upstream update feed.
+
+The DMG includes Liquid Glass widgets (tested on macOS 27.3), device icon improvements, duplicate handling, and Android battery reporting. To pair, run KDE Connect on Android, open **Settings → Android** in Plus, and confirm the same code on both devices on the same local network. No KDE Connect app is needed on the Mac. The Android lightning icon means external power is connected; it does not confirm active charging.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./img/preview_dark.png">
@@ -33,7 +41,7 @@ Bluetooth scans now handle missing fields without turning a failed reading into 
 
 ## Build this fork
 
-The app targets **macOS 12 or later**. Use a recent Xcode with the macOS SDK and run commands from the repository root. [Upstream releases](https://github.com/MsieurPafi/AirBattery-Plus/releases) are builds of AirBattery Plus, not this fork. The bundled Sparkle configuration also points upstream; an upstream update can replace these changes.
+The app targets **macOS 12 or later**. Use a recent Xcode with the macOS SDK and run commands from the repository root. [Upstream releases](https://github.com/MsieurPafi/AirBattery-Plus/releases) are builds of AirBattery Plus, not this fork. The default source configuration on `main` points Sparkle upstream; an upstream update can replace changes in a self-built copy. This does not apply to the DMG above.
 
 ```bash
 git clone https://github.com/azir12345/AirBattery.git
@@ -57,7 +65,7 @@ Output: `/tmp/AirBatteryGlassRelease/Build/Products/Release/AirBattery Plus.app`
 The [script](widget/build-glass.py) builds an **unsigned Release** for the current architecture. It does not install the app. Running the widget requires a properly signed app and extension. The script sets `AIRBATTERY_WIDGET_GLASS` and uses a temporary copy of the Swift interface; it does not modify Xcode.
 
 > [!WARNING]
-> This local build uses **nonpublic WidgetKit APIs** and is not for App Store submission. The script stops if the SDK lacks the required exports. The [runtime checks](widget/widgetBundle.swift) retain the original background on older systems or when the descriptor checks fail. Future macOS updates may break the effect.
+> The Glass variant uses **nonpublic WidgetKit APIs** and is not for App Store submission. The script stops if the SDK lacks the required exports. The [runtime checks](widget/widgetBundle.swift) retain the original background on older systems or when the descriptor checks fail. Future macOS updates may break the effect.
 
 ### Check the source
 
