@@ -86,7 +86,13 @@ class AirBatteryModel {
         if let index = matching {
             // A long bootstrap log scan may complete after a newer incremental scan.
             if device.realUpdate > 0 && _devices[index].realUpdate > device.realUpdate { return }
-            _devices[index] = device
+            var updated = device
+            let id = DeviceIdentity.normalizedID(device.deviceID)
+            if !id.isEmpty, id == DeviceIdentity.normalizedID(_devices[index].deviceID) {
+                updated.deviceType = DeviceIconCatalog.retainMagicType(previous: _devices[index].deviceType,
+                                                                     incoming: device.deviceType)
+            }
+            _devices[index] = updated
         } else {
             _devices.append(device)
         }

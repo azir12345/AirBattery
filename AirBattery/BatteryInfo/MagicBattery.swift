@@ -108,7 +108,7 @@ class MagicBattery {
         return device?.info["device_minorType"] as? String ?? def
     }
     
-    func readMagicBattery(object: io_object_t) {
+    func readMagicBattery(object: io_object_t, legacyMagicType: String? = nil) {
         var mac = ""
         var type = "hid"
         var status = 0
@@ -122,27 +122,47 @@ class MagicBattery {
         }
         if let percentProperty = IORegistryEntryCreateCFProperty(object, "BatteryStatusFlags" as CFString, kCFAllocatorDefault, 0) {
             if let value = percentProperty.takeRetainedValue() as? Int {
-                status = value == 4 ? 0 : value
+                status = BatteryParsing.magicAccessoryState(value)
             }
         }
         if let percentProperty = IORegistryEntryCreateCFProperty(object, "BatteryPercent" as CFString, kCFAllocatorDefault, 0) {
             percent = percentProperty.takeRetainedValue() as? Int
         }
+        let vendorID = IORegistryEntryCreateCFProperty(object, "VendorID" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? Int
+        let productID = IORegistryEntryCreateCFProperty(object, "ProductID" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? Int
+        let hardwareType = DeviceIconCatalog.magicType(vendorID: vendorID, productID: productID,
+                                                       legacyAppleDriverType: legacyMagicType)
         if let productProperty = IORegistryEntryCreateCFProperty(object, "Product" as CFString, kCFAllocatorDefault, 0),
            let value = productProperty.takeRetainedValue() as? String {
             productName = value
             if productName.contains("Trackpad") { type = "Trackpad" }
             if productName.contains("Keyboard") { type = "Keyboard" }
-            if productName.contains("Mouse") { type = "MMouse" }
+            if productName.contains("Mouse") { type = "Mouse" }
             if productName.localizedCaseInsensitiveContains("Siri Remote") { type = "Remote" }
             if type == "hid" {
                 type = getDeviceType(mac, type)
                 if type.contains("Trackpad") { type = "Trackpad" }
                 if type.contains("Keyboard") { type = "Keyboard" }
-                if type.contains("Mouse") { type = "MMouse" }
+                if type.contains("Mouse") { type = "Mouse" }
             } else {
                 productName = getDeviceName(mac, productName)
             }
+            // The display name may be customized; only IORegistry hardware identity or an
+            // Apple-specific legacy service assigns a Magic accessory type.
+            if let hardwareType { type = hardwareType }
+        }
+        // Some Apple HID services expose an empty Product string. Keep their
+        // battery reading and recover the type/name from the Bluetooth report.
+        if productName.isEmpty {
+            type = getDeviceType(mac, type)
+            if type.contains("Trackpad") { type = "Trackpad" }
+            if type.contains("Keyboard") { type = "Keyboard" }
+            if type.contains("Mouse") { type = "Mouse" }
+            if let hardwareType { type = hardwareType }
+            productName = getDeviceName(mac, type)
+            if productName.isEmpty { productName = type }
         }
         if let percent, (0...100).contains(percent), !productName.isEmpty, !productName.contains("Internal") {
             AirBatteryModel.updateDevice(Device(deviceID: mac, deviceType: type, deviceName: productName, batteryLevel: percent, isCharging: status, parentName: deviceName, lastUpdate: lastUpdate))
@@ -181,7 +201,7 @@ class MagicBattery {
         if KERN_SUCCESS == kernResult {
             repeat {
                 object = IOIteratorNext(serialPortIterator)
-                if object != 0 { readMagicBattery(object: object); IOObjectRelease(object) }
+                if object != 0 { readMagicBattery(object: object, legacyMagicType: "MagicKeyboard"); IOObjectRelease(object) }
             } while object != 0
             IOObjectRelease(object)
         }
@@ -198,7 +218,7 @@ class MagicBattery {
         if KERN_SUCCESS == kernResult {
             repeat {
                 object = IOIteratorNext(serialPortIterator)
-                if object != 0 { readMagicBattery(object: object); IOObjectRelease(object) }
+                if object != 0 { readMagicBattery(object: object, legacyMagicType: "MagicTrackpad"); IOObjectRelease(object) }
             } while object != 0
             IOObjectRelease(object)
         }
@@ -215,7 +235,7 @@ class MagicBattery {
         if KERN_SUCCESS == kernResult {
             repeat {
                 object = IOIteratorNext(serialPortIterator)
-                if object != 0 { readMagicBattery(object: object); IOObjectRelease(object) }
+                if object != 0 { readMagicBattery(object: object, legacyMagicType: "MMouse"); IOObjectRelease(object) }
             } while object != 0
             IOObjectRelease(object)
         }

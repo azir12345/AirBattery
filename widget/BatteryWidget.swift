@@ -144,7 +144,7 @@ struct LargeWidgetView : View {
         if !entry.mainApp{
             Text("AirBattery Plus is not running\nLaunch the app to make the widget work")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundColor(Color.gray)
         } else {
             if entry.data.count == 0 {
@@ -155,14 +155,14 @@ struct LargeWidgetView : View {
                                 Image("blank")
                                     .resizable()
                                     .aspectRatio(contentMode: .fit)
-                                    .frame(width: 20, height: 20, alignment: .center)
+                                    .frame(width: 22, height: 22, alignment: .center)
                                 Text("                       ")
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 12))
                                     .frame(height: 31, alignment: .center)
                                     .padding(.horizontal, 7)
                                 Spacer()
                                 Text("     ")
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 12))
                                 Image("blank")
                                     .resizable()
                                     .aspectRatio(contentMode: .fit)
@@ -181,21 +181,31 @@ struct LargeWidgetView : View {
                             let item = entry.data[index]
                             VStack{
                                 HStack() {
-                                    Image(getDeviceIcon(item))
+                                    deviceIcon(item)
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                     //.foregroundColor(.blackWhite)
-                                        .frame(width: 20, height: 20, alignment: .center)
+                                        .frame(width: 22, height: 22, alignment: .center)
                                     Text("\(((Date().timeIntervalSince1970 - item.lastUpdate) / 60) > 10 ? "⚠︎ " : "")\(item.deviceName)")
-                                        .font(.system(size: 11))
+                                        .font(.system(size: 12))
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
                                         .frame(height: 31, alignment: .center)
                                         .padding(.horizontal, 7)
                                     Spacer()
                                     if item.batteryLevel <= 10 {
-                                        Text("\(item.batteryLevel)%") .font(.system(size: 11))
+                                        Text("\(item.batteryLevel)%")
+                                            .font(.system(size: 12))
+                                            .monospacedDigit()
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .frame(minWidth: 34, alignment: .trailing)
                                             .foregroundColor(.darkMyRed)
                                     } else {
-                                        Text("\(item.batteryLevel)%") .font(.system(size: 11))
+                                        Text("\(item.batteryLevel)%")
+                                            .font(.system(size: 12))
+                                            .monospacedDigit()
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .frame(minWidth: 34, alignment: .trailing)
                                     }
                                     
                                     /*Image(getBatteryIcon(item))
@@ -228,7 +238,7 @@ struct SmallWidgetView : View {
         if !entry.mainApp {
             Text("AirBattery Plus is not running\nLaunch the app to make\nthe widget work")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundColor(Color.gray)
         } else {
             if entry.data.count == 0 {
@@ -243,7 +253,7 @@ struct SmallWidgetView : View {
                                     .rotationEffect(Angle(degrees: 129.6))
                                     .opacity(0.15)
                                 Text("    ")
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
                                     .offset(y: 25)
                             }
                         }
@@ -258,7 +268,7 @@ struct SmallWidgetView : View {
                                     .rotationEffect(Angle(degrees: 129.6))
                                     .opacity(0.15)
                                 Text("    ")
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
                                     .offset(y: 25)
                             }
                         }
@@ -292,7 +302,7 @@ struct SmallWidgetView : View {
                                             .foregroundColor(Color(getPowerColor(item)))
                                     }.rotationEffect(Angle(degrees: 129.6))
                                     
-                                    Image(getDeviceIcon(item))
+                                    deviceIcon(item)
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         //.foregroundColor(.blackWhite)
@@ -314,7 +324,8 @@ struct SmallWidgetView : View {
                                     }
                                 }.frame(width: 58, height: 58, alignment: .center)
                                 Text(item.hasBattery ? "\(item.batteryLevel)%" : "")
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .monospacedDigit()
                                     .offset(x: 1, y: 25)
                             }.compositingGroup()
                         }
@@ -346,7 +357,7 @@ struct SmallWidgetView : View {
                                             .foregroundColor(Color(getPowerColor(item)))
                                     }.rotationEffect(Angle(degrees: 129.6))
                                     
-                                    Image(getDeviceIcon(item))
+                                    deviceIcon(item)
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         //.foregroundColor(.blackWhite)
@@ -368,7 +379,8 @@ struct SmallWidgetView : View {
                                     }
                                 }.frame(width: 58, height: 58, alignment: .center)
                                 Text(item.hasBattery ? "\(item.batteryLevel)%" : "")
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .monospacedDigit()
                                     .offset(x: 1, y: 25)
                             }.compositingGroup()
                         }
@@ -387,7 +399,7 @@ struct MediumWidgetView : View {
         if !entry.mainApp{
             Text("AirBattery Plus is not running\nLaunch the app to make the widget work")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundColor(Color.gray)
         } else {
             if entry.data.count == 0 {
@@ -399,7 +411,7 @@ struct MediumWidgetView : View {
                                 .frame(width: 58, alignment: .center)
                                 .opacity(0.15)
                             Text("     ")
-                                .font(.system(size: 17))
+                                .font(.system(size: 18))
                                 .frame(width: 58, alignment: .center)
                         }
                     }
@@ -430,7 +442,7 @@ struct MediumWidgetView : View {
                                             .foregroundColor(Color(getPowerColor(item)))
                                     }.rotationEffect(Angle(degrees: 270.0))
                                     
-                                    Image(getDeviceIcon(item))
+                                    deviceIcon(item)
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         //.foregroundColor(.blackWhite)
@@ -456,7 +468,8 @@ struct MediumWidgetView : View {
                             }.compositingGroup()
                             
                             Text(item.hasBattery ? "\(item.batteryLevel)%" : "")
-                                .font(.system(size: 17))
+                                .font(.system(size: 18))
+                                .monospacedDigit()
                                 .frame(width: 58, alignment: .center)
                         }
                     }

@@ -16,7 +16,7 @@ struct LargeWidgetView2: View {
         if !entry.mainApp{
             Text("AirBattery Plus is not running\nLaunch the app to make the widget work")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundColor(Color.gray)
         } else {
             if entry.data.count == 0 {
@@ -27,14 +27,15 @@ struct LargeWidgetView2: View {
                                 Image("blank")
                                     .resizable()
                                     .aspectRatio(contentMode: .fit)
-                                    .frame(width: 20, height: 20, alignment: .center)
+                                    .frame(width: 22, height: 22, alignment: .center)
+                                    .frame(height: 20)
                                 Text("                       ")
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 12))
                                     .frame(height: 20, alignment: .center)
                                     .padding(.horizontal, 7)
                                 Spacer()
                                 Text("     ")
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 12))
                                 Image("blank")
                                     .resizable()
                                     .aspectRatio(contentMode: .fit)
@@ -52,20 +53,31 @@ struct LargeWidgetView2: View {
                         let item = entry.data[index]
                         VStack{
                             HStack() {
-                                Image(getDeviceIcon(item))
+                                deviceIcon(item)
                                     .resizable()
                                     .aspectRatio(contentMode: .fit)
-                                    .frame(width: 20, height: 20, alignment: .center)
+                                    .frame(width: 22, height: 22, alignment: .center)
+                                    .frame(height: 20)
                                 Text("\(((Date().timeIntervalSince1970 - item.lastUpdate) / 60) > 10 ? "⚠︎ " : "")\(item.deviceName)")
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 12))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
                                     .frame(height: 20, alignment: .center)
                                     .padding(.horizontal, 7)
                                 Spacer()
                                 if item.batteryLevel <= 10 {
-                                    Text("\(item.batteryLevel)%") .font(.system(size: 11))
+                                    Text("\(item.batteryLevel)%")
+                                        .font(.system(size: 12))
+                                        .monospacedDigit()
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .frame(minWidth: 34, alignment: .trailing)
                                         .foregroundColor(.darkMyRed)
                                 } else {
-                                    Text("\(item.batteryLevel)%") .font(.system(size: 11))
+                                    Text("\(item.batteryLevel)%")
+                                        .font(.system(size: 12))
+                                        .monospacedDigit()
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .frame(minWidth: 34, alignment: .trailing)
                                 }
                                 
                                 /*Image(getBatteryIcon(item))
@@ -97,7 +109,7 @@ struct doubleRowBatteryWidgetEntryView: View {
         if !entry.mainApp{
             Text("AirBattery Plus is not running\nLaunch the app to make the widget work")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundColor(Color.gray)
         } else {
             if entry.data.count == 0 {
@@ -112,7 +124,7 @@ struct doubleRowBatteryWidgetEntryView: View {
                                     .rotationEffect(Angle(degrees: 129.6))
                                     .opacity(0.15)
                                 Text("    ")
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
                                     .offset(y: 25)
                             }
                         }
@@ -127,7 +139,7 @@ struct doubleRowBatteryWidgetEntryView: View {
                                     .rotationEffect(Angle(degrees: 129.6))
                                     .opacity(0.15)
                                 Text("    ")
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
                                     .offset(y: 25)
                             }
                         }
@@ -161,7 +173,7 @@ struct doubleRowBatteryWidgetEntryView: View {
                                                 .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
                                                 .foregroundColor(Color(getPowerColor(item)))
                                         }.rotationEffect(Angle(degrees: 129.6))
-                                        Image(getDeviceIcon(item))
+                                        deviceIcon(item)
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             //sf.foregroundColor(.blackWhite)
@@ -183,7 +195,8 @@ struct doubleRowBatteryWidgetEntryView: View {
                                         }
                                     }.frame(width: 58, height: 58, alignment: .center)
                                     Text(item.hasBattery ? "\(item.batteryLevel)%" : "")
-                                        .font(.system(size: 10, weight: .medium))
+                                        .font(.system(size: 11, weight: .medium))
+                                        .monospacedDigit()
                                         .offset(x: 1, y: 25)
                                 }.compositingGroup()
                             }
@@ -216,7 +229,7 @@ struct doubleRowBatteryWidgetEntryView: View {
                                                 .foregroundColor(Color(getPowerColor(item)))
                                         }.rotationEffect(Angle(degrees: 129.6))
                                         
-                                        Image(getDeviceIcon(item))
+                                        deviceIcon(item)
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             //.foregroundColor(.blackWhite)
@@ -238,7 +251,8 @@ struct doubleRowBatteryWidgetEntryView: View {
                                         }
                                     }.frame(width: 58, height: 58, alignment: .center)
                                     Text(item.hasBattery ? "\(item.batteryLevel)%" : "")
-                                        .font(.system(size: 10, weight: .medium))
+                                        .font(.system(size: 11, weight: .medium))
+                                        .monospacedDigit()
                                         .offset(x: 1, y: 25)
                                 }.compositingGroup()
                             }
@@ -261,7 +275,7 @@ struct singleBatteryWidgetEntryView: View {
         if !entry.mainApp{
             Text("AirBattery Plus is not running\nLaunch the app to make\nthe widget work")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundColor(Color.gray)
         } else {
             if let item = item {
@@ -289,7 +303,7 @@ struct singleBatteryWidgetEntryView: View {
                                     .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
                                     .foregroundColor(Color(getPowerColor(item)))
                             }.rotationEffect(Angle(degrees: 126))
-                            Image(getDeviceIcon(item))
+                            deviceIcon(item)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
                                 .frame(width: 50, height: 50, alignment: .center)
@@ -311,11 +325,12 @@ struct singleBatteryWidgetEntryView: View {
                             }
                         }.frame(width: 110, height: 110, alignment: .center)
                         Text(item.hasBattery ? "\(item.batteryLevel)%" : "")
-                            .font(.system(size: 17))
+                            .font(.system(size: 18))
+                            .monospacedDigit()
                             .offset(x: 1, y: 47)
                     }.compositingGroup()
                     Text(item.deviceName)
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                         .frame(width: 144, alignment: .center)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -330,11 +345,11 @@ struct singleBatteryWidgetEntryView: View {
                             .rotationEffect(Angle(degrees: 126))
                             .opacity(0.15)
                         Text("     ")
-                            .font(.system(size: 17))
+                            .font(.system(size: 18))
                             .offset(x: 1, y: 47)
                     }
                     Text(deviceName == "" ? warringText : "Searching: ".local + deviceName)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.secondary.opacity(0.6))
                         .frame(width: 150, alignment: .center)
                         .lineLimit(1)

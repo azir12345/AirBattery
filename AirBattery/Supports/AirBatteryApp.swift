@@ -19,7 +19,7 @@ var updaterController: SPUStandardUpdaterController!
 var statusBarItem: NSStatusItem!
 var pinnedItems = [NSStatusItem]()
 /// Icon name currently shown by each pinned item, keyed by device name.
-var pinnedIcons = [String: String]()
+var pinnedIcons = [String: DeviceIconSource]()
 var netcastService: MultipeerService = MultipeerService(serviceType: Nearcast.serviceType)
 let ncFolder = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appendingPathComponent("Containers/\(AirBatteryModel.key)/Data/Documents/NearcastData")
 var dockWindow = AutoHideWindow()
@@ -410,7 +410,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                                 }
                             } else {
                                 if let device = AirBatteryModel.getByName(name) {
-                                    if ["Trackpad", "Keyboard", "MMouse", "Mouse"].contains(device.deviceType) {
+                                    if DeviceIconCatalog.isInputAccessory(device.deviceType) {
                                         SPBluetoothDataModel.shared.refreshData { _ in MagicBattery.shared.scanDevices() }
                                     }
                                 } else {
@@ -601,8 +601,8 @@ func refreshPinnedBar(unpin: String? = nil) {
 }
 
 func setPinnedIcon(_ button: NSStatusBarButton, device: Device) {
-    let icon = getDeviceIcon(device)
-    guard pinnedIcons[device.deviceName] != icon, let image = NSImage(named: icon) else { return }
+    let icon = resolvedDeviceIcon(device)
+    guard pinnedIcons[device.deviceName] != icon, let image = icon.nsImage else { return }
     let resized = image.resized(to: NSSize(width: 17, height: 17))
     resized.isTemplate = true
     button.image = resized

@@ -108,7 +108,7 @@ struct MultiBatteryView: View {
                                             .offset(x:-0.2, y:1.5)
                                         
                                     } else {
-                                        Image(getDeviceIcon(item))
+                                        deviceIcon(item)
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             .colorScheme(darkMode ? .dark : .light)
@@ -152,7 +152,7 @@ struct MultiBatteryView: View {
                                             .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
                                             .foregroundColor(Color(getPowerColor(item)))
                                     }.rotationEffect(Angle(degrees: 135))
-                                    Image(getDeviceIcon(item))
+                                    deviceIcon(item)
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .colorScheme(darkMode ? .dark : .light)
@@ -485,7 +485,7 @@ struct popover: View {
                              .frame(height: 24, alignment: .center)
                              .padding(.horizontal, 8)*/
                             let ib = ib2ab(InternalBattery.status)
-                            Image(getDeviceIcon(ib))
+                            deviceIcon(ib)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
                                 .foregroundColor(.blackWhite)
@@ -521,7 +521,7 @@ struct popover: View {
                                 }
                             }else{
                                 HStack {
-                                    Image(getDeviceIcon(allDevices[index]))
+                                    deviceIcon(allDevices[index])
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .foregroundColor(.blackWhite)
@@ -574,7 +574,7 @@ struct popover: View {
                                                                                     full: 80, fullOn: true, fullSound: true,
                                                                                     low: 20, lowOn: true, lowSound: true)
                                                         let alertWindowController = AlertWindowController()
-                                                        alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(allDevices[index]), onConfirm: { newAlert in
+                                                        alertWindowController.showAlert(with: alert, icon: resolvedDeviceIcon(allDevices[index]), onConfirm: { newAlert in
                                                             alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                             alertList.append(newAlert)
                                                             ud.set(object: alertList, forKey: "alertList")
@@ -592,7 +592,7 @@ struct popover: View {
                                                         alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                         if let alert = alertList.first(where: { DeviceIdentity.sameName($0.name, allDevices[index].deviceName) }) {
                                                             let alertWindowController = AlertWindowController()
-                                                            alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(allDevices[index]), onConfirm: { newAlert in
+                                                            alertWindowController.showAlert(with: alert, icon: resolvedDeviceIcon(allDevices[index]), onConfirm: { newAlert in
                                                                 alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                                 alertList.removeAll(where: { DeviceIdentity.sameName($0.name, allDevices[index].deviceName) })
                                                                 alertList.append(newAlert)
@@ -710,7 +710,7 @@ struct popover: View {
                                             refreshPinnedBar()
                                         }
                                     }, label: {
-                                        Image(getDeviceIcon(hiddenDevices[index]))
+                                        deviceIcon(hiddenDevices[index])
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             .frame(width: 20, height: 20, alignment: .center)
@@ -799,7 +799,7 @@ struct nearcastView: View {
             ForEach(devices.indices, id: \.self) { index in
                 VStack(spacing: 0){
                     HStack {
-                        Image(getDeviceIcon(devices[index]))
+                        deviceIcon(devices[index])
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .foregroundColor(.blackWhite)
@@ -837,7 +837,7 @@ struct nearcastView: View {
                                                                 full: 80, fullOn: true, fullSound: true,
                                                                 low: 20, lowOn: true, lowSound: true)
                                             let alertWindowController = AlertWindowController()
-                                            alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(devices[index]), onConfirm: { newAlert in
+                                            alertWindowController.showAlert(with: alert, icon: resolvedDeviceIcon(devices[index]), onConfirm: { newAlert in
                                                 alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                 alertList.append(newAlert)
                                                 ud.set(object: alertList, forKey: "alertList")
@@ -855,7 +855,7 @@ struct nearcastView: View {
                                             alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                             if let alert = alertList.first(where: { DeviceIdentity.sameName($0.name, devices[index].deviceName) }) {
                                                 let alertWindowController = AlertWindowController()
-                                                alertWindowController.showAlert(with: alert, iconName: getDeviceIcon(devices[index]), onConfirm: { newAlert in
+                                                alertWindowController.showAlert(with: alert, icon: resolvedDeviceIcon(devices[index]), onConfirm: { newAlert in
                                                     alertList = ud.get(objectType: [btAlert].self, forKey: "alertList") ?? []
                                                     alertList.removeAll(where: { DeviceIdentity.sameName($0.name, devices[index].deviceName) })
                                                     alertList.append(newAlert)

@@ -37,7 +37,7 @@ struct SmallWidgetView2: View {
         if !entry.mainApp {
             Text("AirBattery Plus is not running\nLaunch the app to make\nthe widget work")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundColor(Color.gray)
         } else {
             if entry.data.count == 0 {
@@ -84,7 +84,7 @@ struct SmallWidgetView2: View {
                                         .foregroundColor(Color(getPowerColor(item)))
                                         .rotationEffect(Angle(degrees: 270.0))
                                     
-                                    Image(getDeviceIcon(item))
+                                    deviceIcon(item)
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .frame(width: 26, height: 26, alignment: .center)
@@ -133,7 +133,7 @@ struct SmallWidgetView2: View {
                                         .foregroundColor(Color(getPowerColor(item)))
                                         .rotationEffect(Angle(degrees: 270.0))
                                     
-                                    Image(getDeviceIcon(item))
+                                    deviceIcon(item)
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .frame(width: 26, height: 26, alignment: .center)
@@ -170,7 +170,7 @@ struct doubleBatteryWidgetEntryView2: View {
         if !entry.mainApp{
             Text("AirBattery Plus is not running\nLaunch the app to make the widget work")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundColor(Color.gray)
         } else {
             if entry.data.count == 0 {
@@ -218,7 +218,7 @@ struct doubleBatteryWidgetEntryView2: View {
                                             .foregroundColor(Color(getPowerColor(item)))
                                             .rotationEffect(Angle(degrees: 270.0))
                                         
-                                        Image(getDeviceIcon(item))
+                                        deviceIcon(item)
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             .frame(width: 26, height: 26, alignment: .center)
@@ -268,7 +268,7 @@ struct doubleBatteryWidgetEntryView2: View {
                                             .foregroundColor(Color(getPowerColor(item)))
                                             .rotationEffect(Angle(degrees: 270.0))
                                         
-                                        Image(getDeviceIcon(item))
+                                        deviceIcon(item)
                                             .resizable()
                                             .aspectRatio(contentMode: .fit)
                                             .frame(width: 26, height: 26, alignment: .center)
