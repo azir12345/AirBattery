@@ -388,6 +388,7 @@ struct batteryWidget2New: Widget {
         .description("Displays the battery usage of a specific device")
         .disableContentMarginsIfNeeded()
         .supportedFamilies([.systemSmall])
+        .airBatteryGlass()
     }
 }
 
@@ -405,5 +406,6 @@ struct batteryWidget2: Widget {
         .description("More ways to displays battery usage for your devices")
         .disableContentMarginsIfNeeded()
         .supportFamily()
+        .airBatteryGlass()
     }
 }

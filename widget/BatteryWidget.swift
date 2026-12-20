@@ -519,5 +519,6 @@ struct batteryWidget: Widget {
         .description("Displays battery usage for your devices from AirBattery Plus")
         .disableContentMarginsIfNeeded()
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .airBatteryGlass()
     }
 }

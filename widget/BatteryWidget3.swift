@@ -312,5 +312,6 @@ struct batteryWidget3: Widget {
         .description("Displays battery usage for your devices without percentage")
         .disableContentMarginsIfNeeded()
         .supportedFamilies([.systemMedium, .systemSmall])
+        .airBatteryGlass()
     }
 }
