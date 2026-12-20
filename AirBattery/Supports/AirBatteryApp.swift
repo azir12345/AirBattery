@@ -434,6 +434,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             // the desktop through the menu-bar panel.
             contentView.view.wantsLayer = true
             contentView.view.layer?.backgroundColor = NSColor.clear.cgColor
+            if #available(macOS 26.0, *) {
+                // The system popover's regular material is too opaque for this
+                // panel. Put the content inside Apple's clear Liquid Glass style,
+                // rather than painting a second solid card over the desktop.
+                let hostView = contentView.view
+                let glass = NSGlassEffectView(frame: hostView.bounds)
+                glass.style = .clear
+                glass.cornerRadius = ListMetrics.popoverCornerRadius
+                if #available(macOS 27.0, *) { glass.effectIsInteractive = true }
+                glass.contentView = hostView
+                contentView.view = glass
+            }
             menuPopover.setValue(true, forKeyPath: "shouldHideAnchor")
             menuPopover.contentViewController = contentView
             menuPopover.behavior = .transient
