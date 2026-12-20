@@ -429,6 +429,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             if ibStatus.hasBattery { allDevices.insert(ib2ab(ibStatus), at: 0) }
             allDevices = AirBatteryModel.sortForDisplay(allDevices)
             let contentView = NSHostingController(rootView: popover(fromDock: false, allDevice: allDevices))
+            // NSPopover's hosting view defaults to an opaque layer on macOS 27.
+            // Leave it clear so the system Liquid Glass popover material can show
+            // the desktop through the menu-bar panel.
+            contentView.view.wantsLayer = true
+            contentView.view.layer?.backgroundColor = NSColor.clear.cgColor
             menuPopover.setValue(true, forKeyPath: "shouldHideAnchor")
             menuPopover.contentViewController = contentView
             menuPopover.behavior = .transient
@@ -441,7 +446,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             } else if getMenuBarHeight() == 24.0 { bound.origin.y -= 6 }
             menuPopover.show(relativeTo: bound, of: button, preferredEdge: .minY)
             //menuPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            menuPopover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
+            if let window = menuPopover.contentViewController?.view.window {
+                window.isOpaque = false
+                window.backgroundColor = .clear
+                window.contentView?.wantsLayer = true
+                window.contentView?.layer?.backgroundColor = NSColor.clear.cgColor
+                window.makeKeyAndOrderFront(nil)
+            }
         }
     }
     
