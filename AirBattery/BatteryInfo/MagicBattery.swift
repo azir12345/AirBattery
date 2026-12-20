@@ -108,7 +108,7 @@ class MagicBattery {
         return device?.info["device_minorType"] as? String ?? def
     }
     
-    func readMagicBattery(object: io_object_t) {
+    func readMagicBattery(object: io_object_t, legacyMagicType: String? = nil) {
         var mac = ""
         var type = "hid"
         var status = 0
@@ -122,7 +122,7 @@ class MagicBattery {
         }
         if let percentProperty = IORegistryEntryCreateCFProperty(object, "BatteryStatusFlags" as CFString, kCFAllocatorDefault, 0) {
             if let value = percentProperty.takeRetainedValue() as? Int {
-                status = value == 4 ? 0 : value
+                status = BatteryParsing.magicAccessoryState(value)
             }
         }
         if let percentProperty = IORegistryEntryCreateCFProperty(object, "BatteryPercent" as CFString, kCFAllocatorDefault, 0) {
@@ -133,17 +133,32 @@ class MagicBattery {
             productName = value
             if productName.contains("Trackpad") { type = "Trackpad" }
             if productName.contains("Keyboard") { type = "Keyboard" }
-            if productName.contains("Mouse") { type = "MMouse" }
+            if productName.contains("Mouse") { type = "Mouse" }
             if type == "hid" {
                 type = getDeviceType(mac, type)
                 if type.contains("Trackpad") { type = "Trackpad" }
                 if type.contains("Keyboard") { type = "Keyboard" }
-                if type.contains("Mouse") { type = "MMouse" }
+                if type.contains("Mouse") { type = "Mouse" }
             } else {
                 productName = getDeviceName(mac, productName)
             }
         }
-        if !productName.contains("Internal"){
+        // Some Apple HID services expose an empty Product string. Keep the
+        // reading and recover a useful type/name from the Bluetooth report.
+        if productName.isEmpty {
+            type = getDeviceType(mac, type)
+            if type.contains("Trackpad") { type = "Trackpad" }
+            if type.contains("Keyboard") { type = "Keyboard" }
+            if type.contains("Mouse") { type = "Mouse" }
+            if let legacyMagicType {
+                if legacyMagicType.contains("Trackpad") { type = "Trackpad" }
+                if legacyMagicType.contains("Keyboard") { type = "Keyboard" }
+                if legacyMagicType.contains("Mouse") { type = "Mouse" }
+            }
+            productName = getDeviceName(mac, type)
+            if productName.isEmpty { productName = type }
+        }
+        if !productName.contains("Internal") && !productName.isEmpty {
             AirBatteryModel.updateDevice(Device(deviceID: mac, deviceType: type, deviceName: productName, batteryLevel: percent, isCharging: status, parentName: deviceName, lastUpdate: lastUpdate))
         }
     }
@@ -163,7 +178,7 @@ class MagicBattery {
         if KERN_SUCCESS == kernResult {
             repeat {
                 object = IOIteratorNext(serialPortIterator)
-                if object != 0 { readMagicBattery(object: object); IOObjectRelease(object) }
+                if object != 0 { readMagicBattery(object: object, legacyMagicType: "MagicKeyboard"); IOObjectRelease(object) }
             } while object != 0
             IOObjectRelease(object)
         }
@@ -180,7 +195,7 @@ class MagicBattery {
         if KERN_SUCCESS == kernResult {
             repeat {
                 object = IOIteratorNext(serialPortIterator)
-                if object != 0 { readMagicBattery(object: object); IOObjectRelease(object) }
+                if object != 0 { readMagicBattery(object: object, legacyMagicType: "MagicTrackpad"); IOObjectRelease(object) }
             } while object != 0
             IOObjectRelease(object)
         }
@@ -197,7 +212,7 @@ class MagicBattery {
         if KERN_SUCCESS == kernResult {
             repeat {
                 object = IOIteratorNext(serialPortIterator)
-                if object != 0 { readMagicBattery(object: object); IOObjectRelease(object) }
+                if object != 0 { readMagicBattery(object: object, legacyMagicType: "MMouse"); IOObjectRelease(object) }
             } while object != 0
             IOObjectRelease(object)
         }

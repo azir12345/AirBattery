@@ -6,6 +6,12 @@
 import Foundation
 
 enum BatteryParsing {
+    /// Apple Magic accessory flags are a bit field, not a boolean. Current
+    /// Keyboard/Trackpad firmware reports 1 or 3 while powered/charging.
+    static func magicAccessoryState(_ flags: Int) -> Int {
+        (flags == 1 || flags == 3) ? 1 : 0
+    }
+
     /// Level and charging state from `ideviceinfo -q com.apple.mobile.battery` or `comptest`
     /// output ("BatteryCurrentCapacity: 85", "BatteryIsCharging: true"). Nil if either is
     /// missing or malformed: the tools' output must never crash the app.

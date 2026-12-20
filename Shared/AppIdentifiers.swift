@@ -11,7 +11,7 @@
 import Foundation
 
 enum AppIdentifiers {
-    static let prefix = "io.github.msieurpafi"
+    static let prefix = "io.github.azir12345.airbatteryplusglass"
 
     static let app = "\(prefix).AirBattery"
     static let widget = "\(prefix).AirBattery.widget"

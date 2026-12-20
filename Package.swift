@@ -8,6 +8,6 @@ let package = Package(
     platforms: [.macOS(.v12)],
     targets: [
         .target(name: "AirBatteryCore", path: "Shared/Core"),
-        .testTarget(name: "AirBatteryCoreTests", dependencies: ["AirBatteryCore"], path: "Tests/AirBatteryCoreTests"),
+        .testTarget(name: "AirBatteryGlassTests", dependencies: ["AirBatteryCore"], path: "Tests/AirBatteryCoreTests"),
     ]
 )

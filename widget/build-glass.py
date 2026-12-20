@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix="airbattery-glass-") as tmp:
         "OTHER_SWIFT_FLAGS=$(inherited) -DAIRBATTERY_WIDGET_GLASS", "build"
     ], cwd=root, check=True)
 
-app = derived / "Build/Products/Release/AirBattery Plus.app"
+app = derived / "Build/Products/Release/AirBattery Glass.app"
 binary = app / "Contents/PlugIns/AirBatteryWidgetExtension.appex/Contents/MacOS/AirBatteryWidgetExtension"
 imports = subprocess.check_output(["xcrun", "nm", "-u", str(binary)], text=True)
 if not all(symbol in imports for symbol in symbols):
