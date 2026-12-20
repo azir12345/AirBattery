@@ -225,7 +225,10 @@ struct BatteryLevelView: View {
 }
 
 func setStatusBar(width: Double) {
-    let iconView = NSHostingView(rootView: mainBatteryView())
+    // Keep the periodically refreshed status-bar view transparent to hit testing;
+    // otherwise this replacement view consumes clicks before NSStatusBarButton
+    // can dispatch togglePopover(_:).
+    let iconView = StatusItemHostingView(rootView: mainBatteryView())
     iconView.frame = NSRect(x: 0, y: 0, width: width, height: 21.5)
     statusBarItem.button?.subviews.removeAll()
     statusBarItem.button?.addSubview(iconView)
