@@ -240,17 +240,21 @@ enum ListMetrics {
 }
 
 extension View {
-    /// Background of a device list: a thin bordered box before macOS 26, a filled card
-    /// with corners concentric with the popover from macOS 26.
+    /// Background of a device list. The Dock owns its glass surface; the menu-bar
+    /// popover must remain transparent so the system Liquid Glass can show through.
     @ViewBuilder
-    func deviceListBackground() -> some View {
+    func deviceListBackground(fromDock: Bool = false) -> some View {
         if ListMetrics.liquidGlass {
-            self.background(
-                RoundedRectangle(cornerRadius: ListMetrics.listCornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-                    .padding(.vertical, -1)
-                    .padding(.horizontal, ListMetrics.listInset)
-            )
+            if fromDock {
+                self.background(
+                    RoundedRectangle(cornerRadius: ListMetrics.listCornerRadius, style: .continuous)
+                        .fill(Color.primary.opacity(0.05))
+                        .padding(.vertical, -1)
+                        .padding(.horizontal, ListMetrics.listInset)
+                )
+            } else {
+                self
+            }
         } else {
             self.overlay(
                 RoundedRectangle(cornerRadius: ListMetrics.listCornerRadius, style: .continuous)
@@ -702,7 +706,7 @@ struct popover: View {
                     }
                 }
                 .padding(.horizontal, 6)
-                .deviceListBackground()
+                .deviceListBackground(fromDock: fromDock)
                 .offset(y: 2.5)
                 if nearCast {
                     ForEach(allNearcast.indices, id: \.self) { index in
