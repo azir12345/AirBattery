@@ -39,6 +39,16 @@ final class StatusItemHostingView<Content: View>: NSHostingView<Content> {
 // parallel ran several system_profiler scans and data updates concurrently.
 let btConnectQueue = DispatchQueue(label: "\(AppIdentifiers.app).btconnect", qos: .background)
 
+/// A backdrop only; mouse events continue to reach the original popover.
+private final class BatteryMenuScrim: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// A transparent backdrop that never captures popover content clicks.
+private final class BatteryMenuScrim: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 @main
 struct AirBatteryApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
@@ -461,6 +471,47 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                 window.contentView?.layer?.backgroundColor = NSColor.clear.cgColor
                 window.makeKeyAndOrderFront(nil)
             }
+            if #available(macOS 26.0, *) {
+                softenBatteryMenuGlass(menuPopover)
+            }
+        }
+    }
+
+    /// Make the system-created regular material transparent in place. Do not
+    /// wrap the hosting view in a new NSGlassEffectView: that made
+    /// NSPopover.show recurse through AppKit/SwiftUI layout and hang.
+    @available(macOS 26.0, *)
+    private func softenBatteryMenuGlass(_ popover: NSPopover) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+              popover.isShown,
+              let content = popover.contentViewController?.view,
+              let contentWindow = content.window else { return }
+
+        var branch = content
+        for _ in 0..<5 {
+            guard let parent = branch.superview, parent.window === contentWindow else { return }
+            if parent is NSVisualEffectView {
+                let glassViews = parent.subviews.compactMap { child -> NSGlassEffectView? in
+                    guard child !== branch else { return nil }
+                    return child as? NSGlassEffectView
+                }
+                guard glassViews.count == 1, let glass = glassViews.first,
+                      glass.style == .regular else { return }
+
+                glass.alphaValue = 0
+                let scrimID = NSUserInterfaceItemIdentifier("AirBattery.ClearMenuBackdrop")
+                if parent.subviews.first(where: { $0.identifier == scrimID }) == nil {
+                    let scrim = BatteryMenuScrim(frame: glass.frame)
+                    scrim.identifier = scrimID
+                    scrim.autoresizingMask = [.width, .height]
+                    scrim.wantsLayer = true
+                    scrim.layer?.backgroundColor = NSColor.clear.cgColor
+                    scrim.layer?.cornerRadius = glass.cornerRadius > 0 ? glass.cornerRadius : 14
+                    parent.addSubview(scrim, positioned: .below, relativeTo: branch)
+                }
+                return
+            }
+            branch = parent
         }
     }
     
