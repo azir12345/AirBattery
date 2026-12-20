@@ -228,7 +228,7 @@ func batteryAlert() {
                 let title = "Low Battery".local
                 let body = String(format: "\"%@\" remaining battery %d%%".local, device.deviceName, device.batteryLevel)
                 createNotification(title: title, message: body, alertSound: alert.lowSound, delay: true, info: device.deviceName)
-                if nearCast {
+                if nearCast && !device.isKDEAndroid {
                     netcastService.sendNotification(title: title, info: body)
                 }
             }
@@ -237,7 +237,7 @@ func batteryAlert() {
                 let title = "Fully Charged".local
                 let body = String(format: "\"%@\" battery has reached %d%%".local, device.deviceName, device.batteryLevel)
                 createNotification(title: title, message: body, alertSound: alert.fullSound, delay: true, info: device.deviceName)
-                if nearCast {
+                if nearCast && !device.isKDEAndroid {
                     netcastService.sendNotification(title: title, info: body)
                 }
             }

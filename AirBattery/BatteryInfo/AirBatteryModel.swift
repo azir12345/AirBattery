@@ -33,6 +33,8 @@ struct Device: Hashable, Codable, ListedDevice {
     var parentName: String = ""
     var lastUpdate: Double
     var realUpdate: Double = 0.0
+
+    var isKDEAndroid: Bool { deviceID.hasPrefix("kde:") }
     
     public func hash(into hasher: inout Hasher) {
         hasher.combine(hasBattery)
@@ -70,12 +72,25 @@ class AirBatteryModel {
         //if blockedItems.contains(device.deviceName) { return }
         devicesLock.lock(); defer { devicesLock.unlock() }
         //self.Devices.removeAll(where: {blockedItems.contains($0.deviceName)})
-        // Same ID first, then same name (DeviceIdentity, D-025)
-        if let index = DeviceIdentity.matchIndex(id: device.deviceID, name: device.deviceName, in: _devices.map { ($0.deviceID, $0.deviceName) }) {
+        // Android peers are distinct authenticated devices even when names match.
+        let matching: Int?
+        if device.isKDEAndroid {
+            matching = _devices.firstIndex { $0.deviceID == device.deviceID }
+        } else {
+            let local = _devices.indices.filter { !_devices[$0].isKDEAndroid }
+            matching = DeviceIdentity.matchIndex(id: device.deviceID, name: device.deviceName,
+                in: local.map { (_devices[$0].deviceID, _devices[$0].deviceName) }).map { local[$0] }
+        }
+        if let index = matching {
             _devices[index] = device
         } else {
             _devices.append(device)
         }
+    }
+
+    static func pruneAndroid(except live: Set<String>) {
+        devicesLock.lock(); defer { devicesLock.unlock() }
+        _devices.removeAll { $0.isKDEAndroid && !live.contains($0.deviceID) }
     }
 
     static func hideDevice(_ name: String) {

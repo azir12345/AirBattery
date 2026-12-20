@@ -4,6 +4,7 @@
 <dict>
 	<key>CFBundleURLTypes</key>
 	<array>
+		<string>_kdeconnect._udp</string>
 		<dict>
 			<key>CFBundleURLName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>

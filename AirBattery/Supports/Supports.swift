@@ -508,6 +508,8 @@ func getDeviceIcon(_ d: Device) -> String {
         return "bluetooth.fill"
     case "MobilePhone":
         return "iphone.gen1"
+    case "AndroidPhone": return "iphone"
+    case "AndroidTablet": return "ipad"
     case "iPhone":
         if d.deviceModel == "iPhone19,4" { return "iphone.duo" }
         if let model = d.deviceModel, let m = model.components(separatedBy: ",").first, let id = m.components(separatedBy: "e").last {

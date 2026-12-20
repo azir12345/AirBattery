@@ -291,6 +291,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         MagicBattery.shared.startScan()
         IDeviceBattery.shared.startScan()
         Scheduler.shared.start()
+        KDEBatteryBridge.shared.resumeIfEnabled()
         PowerSourceMonitor.shared.start()
         if updatesEnabled, let blocker = UpdateBlocker.current {
             Log.app.notice("Updates can't be installed: \(blocker == .quarantined ? "the app is quarantined" : "the app is translocated", privacy: .public)")
