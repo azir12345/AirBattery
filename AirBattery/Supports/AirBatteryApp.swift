@@ -39,11 +39,6 @@ final class StatusItemHostingView<Content: View>: NSHostingView<Content> {
 // parallel ran several system_profiler scans and data updates concurrently.
 let btConnectQueue = DispatchQueue(label: "\(AppIdentifiers.app).btconnect", qos: .background)
 
-/// A backdrop only; mouse events continue to reach the original popover.
-private final class BatteryMenuScrim: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-}
-
 /// A transparent backdrop that never captures popover content clicks.
 private final class BatteryMenuScrim: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
