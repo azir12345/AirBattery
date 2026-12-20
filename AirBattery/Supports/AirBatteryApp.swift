@@ -28,6 +28,13 @@ let bleBattery = BLEBattery()
 let btdBattery = BTDBattery()
 var updateDelay = 1
 var keepAliveActivity: NSObjectProtocol? = nil
+
+// Keep the SwiftUI drawing view from intercepting clicks intended for the
+// status-item button and its togglePopover action.
+final class StatusItemHostingView<Content: View>: NSHostingView<Content> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 // Serial queue: after wake many Bluetooth devices reconnect at once; handling them in
 // parallel ran several system_profiler scans and data updates concurrently.
 let btConnectQueue = DispatchQueue(label: "\(AppIdentifiers.app).btconnect", qos: .background)
@@ -308,7 +315,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         if let button = statusBarItem.button {
             button.target = self
             let ib = getPowerState()
-            let iconView = NSHostingView(rootView: mainBatteryView())
+            let iconView = StatusItemHostingView(rootView: mainBatteryView())
             if ib.hasBattery && intBattOnStatusBar {
                 iconView.frame = NSRect(x: 0, y: 0, width: 42, height: 21.5)
             } else {
